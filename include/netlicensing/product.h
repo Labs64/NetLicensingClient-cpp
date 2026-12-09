@@ -39,8 +39,9 @@ namespace netlicensing {
       return currency_i;
     }
 
+    /** Sets a fixed discount amount; replaces a percentage set before. */
     void setAmountFix(String_t amountFix) {
-      String_t amountPercent_i;
+      amountPercent_i = String_t();
       amountFix_i = amountFix;
     }
 
@@ -48,17 +49,17 @@ namespace netlicensing {
       return amountFix_i;
     }
 
+    /** Sets a discount percentage; replaces a fixed amount set before. */
     void setAmountPercent(String_t amountPercent) {
-      String_t amountFix_i;
+      amountFix_i = String_t();
       amountPercent_i = amountPercent;
-
     }
 
     const String_t& getAmountPercent() const {
       return amountPercent_i;
     }
 
-    std::string toString() {
+    std::string toString() const {
       std::string totalPrice(this->getTotalPrice());
       std::string currency(this->getCurrency());
       std::string amountFix(this->getAmountFix());
@@ -139,17 +140,17 @@ namespace netlicensing {
       return productDiscounts_i;
     }
 
-    void addDiscount(ProductDiscount& discount) {
+    void addDiscount(const ProductDiscount& discount) {
       productDiscounts_i.push_back(discount);
       productDiscountsToched = true;
     }
 
-    void setProductsDiscounts(std::list<ProductDiscount>& productDiscounts) {
+    void setProductsDiscounts(const std::list<ProductDiscount>& productDiscounts) {
       productDiscounts_i = productDiscounts;
       productDiscountsToched = true;
     }
 
-    bool isProductDiscountsToched() {
+    bool isProductDiscountsToched() const {
       return productDiscountsToched;
     }
 

@@ -42,7 +42,7 @@ namespace netlicensing {
       currency_i = currency;
     }
 
-    const Currency getCurrency() const {
+    Currency getCurrency() const {
       return currency_i;
     }
 

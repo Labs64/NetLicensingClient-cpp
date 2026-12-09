@@ -1,6 +1,7 @@
 #ifndef __VALIDATION_RESULT_H__
 #define __VALIDATION_RESULT_H__
 
+#include <ctime>
 #include <map>
 #include <memory>
 #include <string>
@@ -20,7 +21,7 @@ public:
 
   std::shared_ptr<std::string> getValue() const { return value_i; }
 
-  const std::map<std::string, Composition>& getProperties() {
+  const std::map<std::string, Composition>& getProperties() const {
     return properties_i;
   }
 
@@ -49,17 +50,21 @@ public:
 */
 class ValidationResult {
   std::map<std::string, Composition> validations_i;
-  time_t ttl;
+  time_t ttl = 0;
 
 public:
   ValidationResult() { }
 
 
-  const std::map<std::string, Composition>& getValidations() {
+  const std::map<std::string, Composition>& getValidations() const {
     return validations_i;
   }
 
-  const time_t& getTtl() {
+  /**
+   * Time until which the result may be cached, as seconds since the epoch (UTC).
+   * 0 if the response had no ttl.
+   */
+  const time_t& getTtl() const {
     return ttl;
   }
 
@@ -67,7 +72,7 @@ public:
     ttl = resTtl;
   }
 
-  const Composition& getProductModuleValidation(const std::string& productModuleNumber) {
+  const Composition& getProductModuleValidation(const std::string& productModuleNumber) const {
     static Composition empty;
     auto validation = validations_i.find(productModuleNumber);
     if (validation == validations_i.end()) {
