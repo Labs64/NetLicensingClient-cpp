@@ -5,6 +5,7 @@
 #include <sstream>
 #include <string>
 
+#include "netlicensing/constants.h"
 #include "netlicensing/datatypes.h"
 
 namespace netlicensing {
@@ -15,6 +16,8 @@ namespace netlicensing {
     String_t productNumber_i;
     std::map<std::string, std::string> licenseeParameters_i;
     std::map<std::string, std::map<std::string, std::string>> parameters_i;
+    bool dryRun_i = false;
+    bool forOfflineUse_i = false;
 
   public:
     /**
@@ -85,6 +88,31 @@ namespace netlicensing {
         }
 
         return licenseeSecret;
+    }
+
+    /**
+    * Runs the validation without saving changes, for example without recording a pay-per-use
+    * or checking out a floating session.
+    */
+    void setDryRun(bool dryRun) {
+      dryRun_i = dryRun;
+    }
+
+    bool isDryRun() const {
+      return dryRun_i;
+    }
+
+    /**
+    * Asks for a response prepared for offline validation. Use it with
+    * LicenseeService::retrieveValidationFile and an API key that has a private key, so that the
+    * file is signed.
+    */
+    void setForOfflineUse(bool forOfflineUse) {
+      forOfflineUse_i = forOfflineUse;
+    }
+
+    bool isForOfflineUse() const {
+      return forOfflineUse_i;
     }
 
     const std::map<std::string, std::map<std::string, std::string>>& getParameters() const {

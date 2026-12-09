@@ -3,7 +3,7 @@
 
 #include <string>
 #include <list>
-#include <json/json.h>
+#include <memory>
 
 #include "netlicensing/constants.h"
 #include "netlicensing/info.h"
@@ -20,6 +20,8 @@
 #include "netlicensing/license_type.h"
 #include "netlicensing/license_template.h"
 #include "netlicensing/bundle.h"
+#include "netlicensing/notification.h"
+#include "netlicensing/page.h"
 
 namespace netlicensing {
 
@@ -38,13 +40,14 @@ namespace netlicensing {
       return Ptr_t();  // default behavior: no nested elements expected
     }
 
-    virtual void addNested(const std::string& name, const Ptr_t& nested) {
+    virtual void addNested(const std::string& /*name*/, const Ptr_t& /*nested*/) {
       // default behavior: no nested elements expected
     }
   };
 
   class MapperBase {
     std::list<Info> infos_i;
+    PageInfo pageInfo_i;
 
   public:
     MapperBase() : infos_i() { }
@@ -55,6 +58,14 @@ namespace netlicensing {
 
     const std::list<Info>& getInfos() const {
       return infos_i;
+    }
+
+    void setPageInfo(const PageInfo& pageInfo) {
+      pageInfo_i = pageInfo;
+    }
+
+    const PageInfo& getPageInfo() const {
+      return pageInfo_i;
     }
   };
 
@@ -118,7 +129,7 @@ namespace netlicensing {
     virtual void addNested(const std::string& name, const Ptr_t& nested) {
       if (name == DISCOUNT) {
         ProductDiscount productDiscount =
-            std::dynamic_pointer_cast<ProductDiscountWrapper>(nested)->getProductDiscount();
+            std::static_pointer_cast<ProductDiscountWrapper>(nested)->getProductDiscount();
         item_i.getDiscounts().push_back(productDiscount);
       }
     }
@@ -333,6 +344,23 @@ namespace netlicensing {
     }
   };
 
+  class LicenseTransactionJoinWrapper : public ItemWrapper {
+    LicenseTransactionJoin join_i;
+
+  public:
+    const LicenseTransactionJoin& getJoin() const {
+      return join_i;
+    }
+
+    virtual void addProperty(const std::string& key, const std::string& value) {
+      if (key == LICENSE_NUMBER) {
+        join_i.setLicenseNumber(value);
+      } else if (key == TRANSACTION_NUMBER) {
+        join_i.setTransactionNumber(value);
+      }
+    }
+  };
+
   class TransactionWrapper : public ItemWrapper {
     Transaction item_i;
 
@@ -362,6 +390,17 @@ namespace netlicensing {
         item_i.setDateClosed(value);
       } else {
         item_i.addProperty(key, value);
+      }
+    }
+
+    virtual Ptr_t createNested() {
+      return std::make_shared<LicenseTransactionJoinWrapper>();
+    }
+
+    virtual void addNested(const std::string& name, const Ptr_t& nested) {
+      if (name == LICENSE_TRANSACTION_JOIN) {
+        item_i.addLicenseTransactionJoin(
+            std::static_pointer_cast<LicenseTransactionJoinWrapper>(nested)->getJoin());
       }
     }
   };
@@ -400,6 +439,35 @@ namespace netlicensing {
               item_i.addProperty(key, value);
           }
       }
+  };
+
+  class NotificationWrapper : public ItemWrapper {
+    Notification item_i;
+
+  public:
+    const Notification& getItem() {
+      return item_i;
+    }
+
+    virtual void addProperty(const std::string& key, const std::string& value) {
+      if (key == NUMBER) {
+        item_i.setNumber(value);
+      } else if (key == ACTIVE) {
+        item_i.setActive(value.c_str());
+      } else if (key == NAME) {
+        item_i.setName(value);
+      } else if (key == NOTIFICATION_EVENTS) {
+        item_i.setEvents(split(value, ","));
+      } else if (key == NOTIFICATION_PROTOCOL) {
+        item_i.setProtocol(value);
+      } else if (key == NOTIFICATION_ENDPOINT) {
+        item_i.setEndpoint(value);
+      } else if (key == NOTIFICATION_PAYLOAD) {
+        item_i.setPayload(value);
+      } else {
+        item_i.addProperty(key, value);
+      }
+    }
   };
 
   template<class T>
@@ -477,6 +545,12 @@ namespace netlicensing {
       static std::string getType() { return "Bundle"; }
   };
 
+  template<>
+  struct ItemTraits<Notification> {
+    typedef NotificationWrapper Wrapper_t;
+    static std::string getType() { return "Notification"; }
+  };
+
   template<typename T>
   class StandardMapper : public MapperBase {
     std::list<T> items_i;
@@ -498,8 +572,14 @@ namespace netlicensing {
     }
 
     void addItem(const ItemWrapper::Ptr_t& item) {
-      items_i.push_back(
-          std::dynamic_pointer_cast<typename ItemTraits<T>::Wrapper_t>(item)->getItem());
+      auto wrapper = std::dynamic_pointer_cast<typename ItemTraits<T>::Wrapper_t>(item);
+      if (wrapper) {
+        items_i.push_back(wrapper->getItem());
+      }
+    }
+
+    Page<T> getPage() const {
+      return Page<T>(items_i, getPageInfo());
     }
   };
 
@@ -521,8 +601,34 @@ namespace netlicensing {
     }
 
     virtual void addNested(const std::string& name, const Ptr_t& nested) {
-      composition_i.put(name, 
-          std::dynamic_pointer_cast<CompositionWrapper>(nested)->getComposition());
+      composition_i.put(name,
+          std::static_pointer_cast<CompositionWrapper>(nested)->getComposition());
+    }
+  };
+
+  /**
+   * @brief Collects the items of one type as Compositions (all properties and nested lists).
+   */
+  class CompositionMapper : public MapperBase {
+    std::string type_i;
+    std::list<Composition> items_i;
+
+  public:
+    explicit CompositionMapper(const std::string& type) : MapperBase(), type_i(type) { }
+
+    const std::list<Composition>& getItems() const {
+      return items_i;
+    }
+
+    ItemWrapper::Ptr_t createItem(const std::string& type) {
+      if (type == type_i) {
+        return std::make_shared<CompositionWrapper>();
+      }
+      return ItemWrapper::Ptr_t();
+    }
+
+    void addItem(const ItemWrapper::Ptr_t& item) {
+      items_i.push_back(std::static_pointer_cast<CompositionWrapper>(item)->getComposition());
     }
   };
 
@@ -542,7 +648,7 @@ namespace netlicensing {
 
     void addItem(const ItemWrapper::Ptr_t& item) {
       const Composition& comp =
-          std::dynamic_pointer_cast<CompositionWrapper>(item)->getComposition();
+          std::static_pointer_cast<CompositionWrapper>(item)->getComposition();
       auto productModuleNumber = comp.get(PRODUCT_MODULE_NUMBER);
       if (productModuleNumber) {
         validationResult_i.setProductModuleValidation(*productModuleNumber, comp);

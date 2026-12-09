@@ -37,7 +37,7 @@ namespace netlicensing {
       tokenType_i = tokenType;
     }
 
-    const TokenType getTokenType() const {
+    TokenType getTokenType() const {
       return tokenType_i;
     }
 

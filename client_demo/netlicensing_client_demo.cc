@@ -1,14 +1,28 @@
+// Walks through the NetLicensing services with the public demo account (demo/demo).
+// Set NETLICENSING_USERNAME, NETLICENSING_PASSWORD and NETLICENSING_BASE_URL to use another account.
+// Everything the demo creates is deleted at the end.
+
+#include <cstdlib>
+#include <ctime>
 #include <iostream>
-#include <random>  
-#include <ctime> 
+#include <random>
 #include <sstream>
+
 #include "netlicensing/netlicensing.h"
-#include "netlicensing/constants.h"
-#include "netlicensing/validation_parameters.h"
-#include "netlicensing/context.h"
-#include "netlicensing/constants.h"
-#include "netlicensing/datatypes.h"
-#include "netlicensing/entity.h"
+
+static std::string setting(const char* name, const char* fallback) {
+  const char* value = std::getenv(name);
+  return (value && *value) ? value : fallback;
+}
+
+static void deleteToken(netlicensing::Context& ctx, const std::string& number) {
+  if (number.empty()) return;
+  try {
+    netlicensing::TokenService::del(ctx, number, false);
+  } catch (const std::runtime_error& err) {
+    std::cerr << "Could not delete token " << number << ": " << err.what() << std::endl;
+  }
+}
 
 void cleanUp (netlicensing::Context& ctx, const std::string& productNumber, bool forceCascade) {
   //clean up
@@ -50,9 +64,13 @@ int main(int argc, char* argv[]) {
   std::cout << "Product test number " << productNumber << std::endl;
 
   Context ctx;
-  ctx.set_base_url("https://go.netlicensing.io/core/v2/rest/");
-  ctx.set_username("demo");
-  ctx.set_password("demo");
+  ctx.set_base_url(setting("NETLICENSING_BASE_URL", "https://go.netlicensing.io/core/v2/rest/"));
+  ctx.set_username(setting("NETLICENSING_USERNAME", "demo"));
+  ctx.set_password(setting("NETLICENSING_PASSWORD", "demo"));
+
+  // tokens are not deleted with the product: remember them for the cleanup
+  std::string apiKeyNumber;
+  std::string bundleShopTokenNumber;
 
   try {
 
@@ -90,7 +108,9 @@ int main(int argc, char* argv[]) {
     product = ProductService::get(ctx, productNumber);
     std::cout << "Got product: " << productString << std::endl;
 
-    std::list<Product> products = ProductService::list(ctx, "");
+    Page<Product> products = ProductService::list(ctx, "page=0;items=10");
+    std::cout << "Products: page " << products.getPageNumber() << " of " << products.getTotalPages()
+              << ", " << products.getTotalItems() << " in all" << std::endl;
     if (products.size()) {
       std::cout << "Got the following products:" << std::endl;
       for (auto const& i : products) {
@@ -289,7 +309,6 @@ int main(int argc, char* argv[]) {
     newLicense.setNumber(licenseNumber);
     newLicense.setLicenseTemplateNumber(licenseTemplateNumber);
     newLicense.setLicenseeNumber(licenseeNumber);
-    newLicense.setPrice(FixedPoint("1.00"));
     newLicense.addProperty("CustomKey", "CustomValue");
     License license = LicenseService::create(ctx, newLicense);
     std::cout << "Added license: " << license.getName().toString() << std::endl;
@@ -341,7 +360,8 @@ int main(int argc, char* argv[]) {
     Token newToken;
     newToken.setTokenType(TokenType::APIKEY);
     Token apiKey = TokenService::create(ctx, newToken);
-    std::cout << "Created APIKey: " << apiKey.getNumber().toString() << std::endl;
+    apiKeyNumber = apiKey.getNumber().toString();
+    std::cout << "Created APIKey: " << apiKeyNumber << std::endl;
 
     newToken.setTokenType(TokenType::SHOP);
     newToken.addProperty(LICENSEE_NUMBER, licenseeNumber);
@@ -382,6 +402,10 @@ int main(int argc, char* argv[]) {
     vParams.setLicenseeProperty("some-licensee-property-key","some-licensee-property-value");
     ValidationResult vres = LicenseeService::validate(ctx, licenseeNumber, vParams);
     std::cout << "Validation result for created licensee:\n" << vres.toString() << std::endl;
+
+    vParams.setDryRun(true);
+    vres = LicenseeService::validate(ctx, licenseeNumber, vParams);
+    std::cout << "Dry run validation result:\n" << vres.toString() << std::endl;
 
     // endregion
 
@@ -507,12 +531,10 @@ int main(int argc, char* argv[]) {
     bLicenseTemplate = LicenseTemplateService::create(ctx, bLicenseTemplate);
 
     bundle.addLicenseTemplateNumber(bLicenseTemplateNumber);
-    bundle.addLicenseTemplateNumber(bLicenseTemplateNumber);
-    bundle.addLicenseTemplateNumber(bLicenseTemplateNumber);
 
     bundle.setName("Updated name");
     bundle = BundleService::update(ctx, bundleNumber, bundle);
-    bundleString = newLicenseTemplate.toString();
+    bundleString = bundle.toString();
     std::cout << "Updated bundle: " << bundleString << std::endl;
 
     std::list<License> obtainedLicenses = BundleService::obtain(ctx, bundleNumber, licenseeNumber, "");
@@ -528,6 +550,7 @@ int main(int argc, char* argv[]) {
     bundleShopToken.addProperty(BUNDLE_NUMBER, bundleNumber);
 
     bundleShopToken = TokenService::create(ctx, bundleShopToken);
+    bundleShopTokenNumber = bundleShopToken.getNumber().toString();
     std::string bundleShopTokenString = bundleShopToken.toString();
     std::cout << "Bundle shop token: " << bundleShopTokenString << std::endl;
 
@@ -539,8 +562,21 @@ int main(int argc, char* argv[]) {
     
     // endregion
 
+    // region ********* Utility
+
+    std::list<std::string> currencies = UtilityService::listCurrencies(ctx);
+    std::cout << "Currencies:";
+    for (const std::string& currency : currencies) {
+      std::cout << " " << currency;
+    }
+    std::cout << std::endl;
+
+    // endregion
+
     std::cout << "All done." << std::endl;
 
+    deleteToken(ctx, bundleShopTokenNumber);
+    deleteToken(ctx, apiKeyNumber);
     cleanUp(ctx, productNumber, true);
 
     std::cout << "Clean up!" << std::endl;
@@ -551,6 +587,9 @@ int main(int argc, char* argv[]) {
       std::cerr << det.to_string() << std::endl;
     }
 
+    ctx.set_security_mode(Context::BASIC_AUTHENTICATION);
+    deleteToken(ctx, bundleShopTokenNumber);
+    deleteToken(ctx, apiKeyNumber);
     cleanUp(ctx, productNumber, true);
 
     return 2;
@@ -558,6 +597,9 @@ int main(int argc, char* argv[]) {
   catch (const std::runtime_error& err) {
     std::cerr << err.what() << std::endl;
 
+    ctx.set_security_mode(Context::BASIC_AUTHENTICATION);
+    deleteToken(ctx, bundleShopTokenNumber);
+    deleteToken(ctx, apiKeyNumber);
     cleanUp(ctx, productNumber, true);
     return 1;
   }

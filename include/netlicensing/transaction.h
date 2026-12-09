@@ -8,6 +8,31 @@
 
 namespace netlicensing {
 
+  /**
+   * Link between a transaction and one of its licenses.
+   */
+  class LicenseTransactionJoin {
+    String_t licenseNumber_i;
+    String_t transactionNumber_i;
+
+  public:
+    void setLicenseNumber(const String_t& licenseNumber) {
+      licenseNumber_i = licenseNumber;
+    }
+
+    const String_t& getLicenseNumber() const {
+      return licenseNumber_i;
+    }
+
+    void setTransactionNumber(const String_t& transactionNumber) {
+      transactionNumber_i = transactionNumber;
+    }
+
+    const String_t& getTransactionNumber() const {
+      return transactionNumber_i;
+    }
+  };
+
   class Transaction : public BaseEntity {
   private:
     TransactionStatus status_i;
@@ -17,6 +42,7 @@ namespace netlicensing {
     Currency currency_i;
     Date dateCreated_i;
     Date dateClosed_i;
+    std::list<LicenseTransactionJoin> licenseTransactionJoins_i;
 
   public:
     Transaction() : status_i(), source_i(), grandTotal_i(),
@@ -26,7 +52,7 @@ namespace netlicensing {
       status_i = status;
     }
 
-    const TransactionStatus getStatus() const {
+    TransactionStatus getStatus() const {
       return status_i;
     }
 
@@ -34,7 +60,7 @@ namespace netlicensing {
       source_i = source;
     }
 
-    const TransactionSource getSource() const {
+    TransactionSource getSource() const {
       return source_i;
     }
 
@@ -58,7 +84,7 @@ namespace netlicensing {
       currency_i = currency;
     }
 
-    const Currency getCurrency() const {
+    Currency getCurrency() const {
       return currency_i;
     }
 
@@ -76,6 +102,15 @@ namespace netlicensing {
 
     const Date& getDateClosed() const {
       return dateClosed_i;
+    }
+
+    /** Licenses of the transaction. Filled from responses; not sent on create or update. */
+    const std::list<LicenseTransactionJoin>& getLicenseTransactionJoins() const {
+      return licenseTransactionJoins_i;
+    }
+
+    void addLicenseTransactionJoin(const LicenseTransactionJoin& join) {
+      licenseTransactionJoins_i.push_back(join);
     }
 
     std::string toString() const {

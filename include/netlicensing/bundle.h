@@ -49,7 +49,7 @@ namespace netlicensing {
             currency_i = currency;
         }
 
-        const Currency getCurrency() const {
+        Currency getCurrency() const {
             return currency_i;
         }
 
@@ -58,6 +58,10 @@ namespace netlicensing {
         }
 
         std::list<String_t>& getLicenseTemplateNumbers() {
+            return licenseTemplateNumbers_i;
+        }
+
+        const std::list<String_t>& getLicenseTemplateNumbers() const {
             return licenseTemplateNumbers_i;
         }
 
@@ -76,7 +80,7 @@ namespace netlicensing {
             std::stringstream ss;
             ss << "Bundle [";
             ss << NUMBER << ": " << number << ", ";
-            ss << ACTIVE << ": " << active << ", ";
+            ss << ACTIVE << ": " << active.toString() << ", ";
             ss << NAME << ": " << name << ", ";
             ss << DESCRIPTION << ": " << description << ", ";
             ss << PRICE << ": " << price << ", ";

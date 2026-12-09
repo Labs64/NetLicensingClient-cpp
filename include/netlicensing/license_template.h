@@ -35,7 +35,7 @@ namespace netlicensing {
       licenseType_i = licenseType;
     }
 
-    const LicenseTypeEnum getLicenseType() const {
+    LicenseTypeEnum getLicenseType() const {
       return licenseType_i;
     }
 
@@ -59,7 +59,7 @@ namespace netlicensing {
       currency_i = currency;
     }
 
-    const Currency getCurrency() const {
+    Currency getCurrency() const {
       return currency_i;
     }
 

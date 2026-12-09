@@ -2,6 +2,8 @@
 #define __DATATYPES_H__
 
 #include <stdint.h>
+#include <iterator>
+#include <list>
 #include <sstream>
 #include <string>
 
@@ -52,36 +54,59 @@ namespace netlicensing {
     }
   };
 
-  // TODO(2K): Precision is currently fixed at 2 digits after decimal point, make variable
+  /**
+   * Decimal amount with two digits after the decimal point, for prices and totals.
+   * Accepts "12", "12.5", "12.50" and "-3.25"; more than two decimal digits are rejected.
+   */
   class FixedPoint {
-    int64_t value_i;
+    int64_t value_i;  // amount in hundredths
 
   public:
-    FixedPoint(const std::string& value) {
-      if (value == "0") {
-        value_i = 0.00;
-      } else if ((value.length() > 3) && (value[value.length() - 3] == '.')) {
-        // TODO(2K): too primitive parsing - improve
-        std::string rawValue = value;
-        rawValue.erase(value.length() - 3, 1);
-        std::istringstream is(rawValue);
-        is >> value_i;
-      } else {
-        throw MalformedArgumentsException("Not supported formatting for fixed point value: '" + value + "', expected format: '123.45'");
+    FixedPoint(const std::string& value) : value_i(0) {
+      const std::string expected = "Not supported formatting for fixed point value: '" + value +
+          "', expected format: '123.45'";
+      size_t pos = 0;
+      bool negative = false;
+      if (pos < value.size() && (value[pos] == '-' || value[pos] == '+')) {
+        negative = (value[pos] == '-');
+        ++pos;
       }
-    }
-    FixedPoint() {
-      value_i = 0.00;
+      int64_t whole = 0;
+      size_t wholeDigits = 0;
+      while (pos < value.size() && value[pos] >= '0' && value[pos] <= '9') {
+        whole = whole * 10 + (value[pos] - '0');
+        ++pos;
+        ++wholeDigits;
+      }
+      int64_t fraction = 0;
+      size_t fractionDigits = 0;
+      if (pos < value.size() && value[pos] == '.') {
+        ++pos;
+        while (pos < value.size() && value[pos] >= '0' && value[pos] <= '9') {
+          fraction = fraction * 10 + (value[pos] - '0');
+          ++pos;
+          ++fractionDigits;
+        }
+        if (fractionDigits == 0) throw MalformedArgumentsException(expected);
+      }
+      if (wholeDigits == 0 || fractionDigits > 2 || pos != value.size() || wholeDigits > 15) {
+        throw MalformedArgumentsException(expected);
+      }
+      if (fractionDigits == 1) fraction *= 10;
+      value_i = whole * 100 + fraction;
+      if (negative) value_i = -value_i;
     }
 
+    FixedPoint() : value_i(0) {}
+
+    /** "0" for zero, otherwise the amount with two decimal digits, for example "12.50". */
     std::string toString() const {
+      if (value_i == 0) return "0";
+      int64_t absolute = value_i < 0 ? -value_i : value_i;
       std::ostringstream os;
-      os << value_i;
-      std::string sValue = os.str();
-      if ((sValue != "0")) {
-        sValue.insert(sValue.length() - 2, ".");
-      }
-      return sValue;
+      if (value_i < 0) os << '-';
+      os << absolute / 100 << '.' << (absolute % 100 < 10 ? "0" : "") << absolute % 100;
+      return os.str();
     }
   };
 
@@ -130,7 +155,7 @@ namespace netlicensing {
       default:    return "[Unknown Currency]";
     }
   }
-  inline const Currency stringToCurrency(const String_t& v)
+  inline Currency stringToCurrency(const String_t& v)
   {
     if (std::string(v) == "") return Currency::NONE;
     else if (std::string(v) == "EUR") return Currency::EUR;
@@ -143,7 +168,8 @@ namespace netlicensing {
     APIKEY,
     REGISTRATION,
     PASSWORDRESET,
-    SHOP
+    SHOP,
+    ACTION
   };
   inline const char* tokenTypeToString(TokenType v)
   {
@@ -154,16 +180,18 @@ namespace netlicensing {
       case TokenType::REGISTRATION:   return "REGISTRATION";
       case TokenType::PASSWORDRESET:   return "PASSWORDRESET";
       case TokenType::SHOP:   return "SHOP";
+      case TokenType::ACTION:   return "ACTION";
       default:    return "[Unknown TokenType]";
     }
   }
-  inline const TokenType stringToTokenType(const String_t& v)
+  inline TokenType stringToTokenType(const String_t& v)
   {
     if (std::string(v) == "DEFAULT") return TokenType::DEFAULT;
     else if (std::string(v) == "APIKEY") return TokenType::APIKEY;
     else if (std::string(v) == "REGISTRATION") return TokenType::REGISTRATION;
     else if (std::string(v) == "PASSWORDRESET") return TokenType::PASSWORDRESET;
     else if (std::string(v) == "SHOP") return TokenType::SHOP;
+    else if (std::string(v) == "ACTION") return TokenType::ACTION;
     else return TokenType::DEFAULT;
   }
   enum class TransactionStatus {
@@ -190,7 +218,7 @@ namespace netlicensing {
       default:          return "[Unknown TransactionStatus]";
     }
   }
-  inline const TransactionStatus stringToTransactionStatus(const String_t& v)
+  inline TransactionStatus stringToTransactionStatus(const String_t& v)
   {
     if (std::string(v) == "PENDING") return TransactionStatus::PENDING;
     else if (std::string(v) == "CLOSED") return TransactionStatus::CLOSED;
@@ -257,7 +285,22 @@ namespace netlicensing {
     /**
      * Transaction for cancel recurring payment.
      */
-    CANCEL_RECURRING_PAYMENT
+    CANCEL_RECURRING_PAYMENT,
+
+    /**
+     * Auto transaction for licensee validation.
+     */
+    AUTO_LICENSEE_VALIDATE,
+
+    /**
+     * Transaction for a recurring payment.
+     */
+    RECURRING_PAYMENT,
+
+    /**
+     * Transaction for licenses obtained from a bundle.
+     */
+    OBTAIN_BUNDLE
   };
   inline const char* transactionSourceToString(TransactionSource v)
   {
@@ -275,10 +318,13 @@ namespace netlicensing {
       case TransactionSource::AUTO_LICENSES_TRANSFER:        return "AUTO_LICENSES_TRANSFER";
       case TransactionSource::SUBSCRIPTION_UPDATE:           return "SUBSCRIPTION_UPDATE";
       case TransactionSource::CANCEL_RECURRING_PAYMENT:      return "CANCEL_RECURRING_PAYMENT";
+      case TransactionSource::AUTO_LICENSEE_VALIDATE:        return "AUTO_LICENSEE_VALIDATE";
+      case TransactionSource::RECURRING_PAYMENT:             return "RECURRING_PAYMENT";
+      case TransactionSource::OBTAIN_BUNDLE:                 return "OBTAIN_BUNDLE";
       default:                            return "[Unknown TransactionSource]";
     }
   }
-  inline const TransactionSource stringToTransactionSource(const String_t& v)
+  inline TransactionSource stringToTransactionSource(const String_t& v)
   {
     if (std::string(v) == "SHOP")                     return TransactionSource::SHOP;
     else if (std::string(v) == "AUTO_LICENSE_CREATE") return TransactionSource::AUTO_LICENSE_CREATE;
@@ -292,6 +338,9 @@ namespace netlicensing {
     else if (std::string(v) == "AUTO_LICENSES_TRANSFER") return TransactionSource::AUTO_LICENSES_TRANSFER;
     else if (std::string(v) == "SUBSCRIPTION_UPDATE") return TransactionSource::SUBSCRIPTION_UPDATE;
     else if (std::string(v) == "CANCEL_RECURRING_PAYMENT") return TransactionSource::CANCEL_RECURRING_PAYMENT;
+    else if (std::string(v) == "AUTO_LICENSEE_VALIDATE") return TransactionSource::AUTO_LICENSEE_VALIDATE;
+    else if (std::string(v) == "RECURRING_PAYMENT") return TransactionSource::RECURRING_PAYMENT;
+    else if (std::string(v) == "OBTAIN_BUNDLE") return TransactionSource::OBTAIN_BUNDLE;
     else return TransactionSource::SHOP;
   }
   enum class LicenseTypeEnum {
@@ -306,7 +355,7 @@ namespace netlicensing {
     TIMEVOLUME,
 
     /**
-     * licenseType: TimeVolume.
+     * licenseType: Floating.
      */
     FLOATING,
 
@@ -326,7 +375,7 @@ namespace netlicensing {
       default:                      return "[Unknown LicenseType]";
     }
   }
-  inline const LicenseTypeEnum stringToLicenseType(const String_t& v)
+  inline LicenseTypeEnum stringToLicenseType(const String_t& v)
   {
     if (std::string(v) == "FEATURE")          return LicenseTypeEnum::FEATURE;
     else if (std::string(v) == "TIMEVOLUME")  return LicenseTypeEnum::TIMEVOLUME;
@@ -335,7 +384,7 @@ namespace netlicensing {
     else return LicenseTypeEnum::FEATURE;
   }
 
-  inline const std::string join(const std::list<String_t>& list, const std::string delimiter) {
+  inline std::string join(const std::list<String_t>& list, const std::string delimiter) {
       std::ostringstream oss;
       if (!list.empty()) {
           for (auto it = list.begin(); it != list.end(); ++it) {

@@ -1,614 +1,485 @@
-#include "netlicensing/constants.h"
 #include "netlicensing/netlicensing.h"
-#include "netlicensing/service.h"
-#include "netlicensing/validation_parameters.h"
-#include <time.h>
+
+#include <cstdio>
+#include <ctime>
+
+// Each service function maps to one operation of the NetLicensing REST API.
+// Reference: https://netlicensing.io/wiki/restful-api
 
 namespace netlicensing {
-  /**
-  * C++ representation of the Product Service. See NetLicensingAPI for details:
-  * https://netlicensing.io/wiki/product-services
-  */
 
-  /**
-  * Creates new product object with given properties. See NetLicensingAPI for details:
-  * https://netlicensing.io/wiki/product-services#create-product
-  */
+namespace {
+
+  template<typename T>
+  T getItem(Context& ctx, const std::string& number) {
+    StandardMapper<T> mapper;
+    netlicensing::get(ctx, mapper, number);
+    return single_item(mapper);
+  }
+
+  template<typename T>
+  T createItem(Context& ctx, const T& item, const parameters_type& extra = parameters_type()) {
+    StandardMapper<T> mapper;
+    update_create(ctx, mapper, std::string(), item, extra);
+    return single_item(mapper);
+  }
+
+  template<typename T>
+  T updateItem(Context& ctx, const std::string& number, const T& item,
+               const parameters_type& extra = parameters_type()) {
+    StandardMapper<T> mapper;
+    update_create(ctx, mapper, number, item, extra);
+    return single_item(mapper);
+  }
+
+  template<typename T>
+  Page<T> listItems(Context& ctx, const std::string& filter) {
+    StandardMapper<T> mapper;
+    netlicensing::list(ctx, mapper, filter);
+    return mapper.getPage();
+  }
+
+  std::string path(const std::string& first, const std::string& number, const std::string& last) {
+    return first + "/" + escape_string(number) + "/" + last;
+  }
+
+  // Days since 1970-01-01 of a date of the proleptic Gregorian calendar (H. Hinnant's algorithm)
+  long long daysFromCivil(long long y, unsigned m, unsigned d) {
+    y -= m <= 2;
+    const long long era = (y >= 0 ? y : y - 399) / 400;
+    const unsigned yoe = static_cast<unsigned>(y - era * 400);
+    const unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + static_cast<long long>(doe) - 719468;
+  }
+
+  // Parses an ISO 8601 UTC time such as "2026-12-09T10:36:44.642Z". Returns 0 if it can not.
+  time_t parseUtc(const std::string& value) {
+    int year, month, day, hour, minute, second;
+    if (std::sscanf(value.c_str(), "%4d-%2d-%2dT%2d:%2d:%2d", &year, &month, &day, &hour, &minute, &second) != 6
+        || month < 1 || month > 12 || day < 1 || day > 31) {
+      return 0;
+    }
+    long long days = daysFromCivil(year, static_cast<unsigned>(month), static_cast<unsigned>(day));
+    return static_cast<time_t>(days * 86400 + hour * 3600 + minute * 60 + second);
+  }
+
+  parameters_type toParameters(const ValidationParameters& validationParameters) {
+    parameters_type params;
+
+    if (!validationParameters.getProductNumber().toString().empty()) {
+      params.push_back(std::make_pair(PRODUCT_NUMBER, validationParameters.getProductNumber().toString()));
+    }
+    if (validationParameters.isDryRun()) {
+      params.push_back(std::make_pair(DRY_RUN, "true"));
+    }
+    if (validationParameters.isForOfflineUse()) {
+      params.push_back(std::make_pair(FOR_OFFLINE_USE, "true"));
+    }
+
+    for (const auto& property : validationParameters.getLicenseeProperties()) {
+      params.push_back(std::make_pair(property.first, property.second));
+    }
+
+    // productModuleNumber0, name0, ..., productModuleNumber1, name1, ...: one index per module
+    int index = 0;
+    for (const auto& module : validationParameters.getParameters()) {
+      const std::string suffix = std::to_string(index++);
+      params.push_back(std::make_pair(PRODUCT_MODULE_NUMBER + suffix, module.first));
+      for (const auto& parameter : module.second) {
+        params.push_back(std::make_pair(parameter.first + suffix, parameter.second));
+      }
+    }
+    return params;
+  }
+
+  std::string validatePath(const std::string& licenseeNumber) {
+    return path(LICENSEE_ENDPOINT_PATH, licenseeNumber, ENDPOINT_PATH_VALIDATE);
+  }
+
+}  // namespace
+
+  // ------------------------------------------------------------------ Product
+  // https://netlicensing.io/wiki/product-services
+
   Product ProductService::create(Context& ctx, const Product& product) {
-    StandardMapper<Product> productMapper;
-    netlicensing::create(ctx, productMapper, product);
-    return productMapper.getItems().front();
+    return createItem(ctx, product);
   }
 
-  /**
-   * Get product object with. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Product+Services#ProductServices-Getproduct
-   */
   Product ProductService::get(Context& ctx, const std::string& productNumber) {
-    StandardMapper<Product> productMapper;
-    netlicensing::get(ctx, productMapper, productNumber);
-    return productMapper.getItems().front();
+    return getItem<Product>(ctx, productNumber);
   }
 
-  /**
-  * Updates product properties. See NetLicensingAPI for details:
-  * https://www.labs64.de/confluence/display/NLICPUB/Product+Services#ProductServices-Updateproduct
-  */
   Product ProductService::update(Context& ctx, const std::string& productNumber, const Product& product) {
-    StandardMapper<Product> productMapper;
-    netlicensing::update(ctx, productMapper, productNumber, product);
-    return productMapper.getItems().front();
+    return updateItem(ctx, productNumber, product);
   }
 
-  /**
-  * Deletes product. See NetLicensingAPI for details:
-  * https://www.labs64.de/confluence/display/NLICPUB/Product+Services#ProductServices-Deleteproduct
-  */
   void ProductService::del(Context& ctx, const std::string& productNumber, bool forceCascade) {
     netlicensing::del<Product>(ctx, productNumber, forceCascade);
   }
 
-  /**
-  * Returns all products of a vendor. See NetLicensingAPI for details:
-  * https://www.labs64.de/confluence/display/NLICPUB/Product+Services#ProductServices-Productslist
-  */
-  std::list<Product> ProductService::list(Context& ctx, const std::string& filter) {
-    StandardMapper<Product> productMapper;
-    netlicensing::list(ctx, productMapper, filter);
-    return productMapper.getItems();
+  Page<Product> ProductService::list(Context& ctx, const std::string& filter) {
+    return listItems<Product>(ctx, filter);
   }
 
-  /**
-   * C++ representation of the Product Module Service. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Product+Module+Services
-   */
+  LicenseTemplate ProductService::resolveDiscount(Context& ctx, const std::string& productNumber,
+                                                  const std::string& promoCode, const std::string& cartTotal) {
+    parameters_type params;
+    if (!cartTotal.empty()) {
+      params.push_back(std::make_pair(CART_TOTAL, cartTotal));
+    }
+    const std::string endpoint = path(PRODUCT_ENDPOINT_PATH, productNumber, ENDPOINT_PATH_DISCOUNT) + "/" +
+        escape_string(promoCode) + "/" + ENDPOINT_PATH_RESOLVE;
 
-  /**
-   * Creates new product module object with given properties. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Product+Module+Services#ProductModuleServices-Createproductmodule
-   */
+    long http_code = 0;
+    std::string res = ctx.post(endpoint, params, http_code);
+    StandardMapper<LicenseTemplate> mapper;
+    map_response(mapper, http_code, res);
+    return single_item(mapper);
+  }
+
+  // ------------------------------------------------------------ ProductModule
+  // https://netlicensing.io/wiki/product-module-services
+
   ProductModule ProductModuleService::create(Context& ctx, const ProductModule& productModule) {
-    StandardMapper<ProductModule> productModuleMapper;
-    netlicensing::create(ctx, productModuleMapper, productModule);
-    return productModuleMapper.getItems().front();
+    return createItem(ctx, productModule);
   }
 
-  /**
-   * Get product module object with. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Product+Module+Services#ProductModuleServices-Getproductmodule
-   */
   ProductModule ProductModuleService::get(Context& ctx, const std::string& productModuleNumber) {
-    StandardMapper<ProductModule> productModuleMapper;
-    netlicensing::get(ctx, productModuleMapper, productModuleNumber);
-    return productModuleMapper.getItems().front();
+    return getItem<ProductModule>(ctx, productModuleNumber);
   }
 
-  /**
-   * Returns all product modules of a vendor. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Product+Module+Services#ProductModuleServices-Productmoduleslist
-   */
-  std::list<ProductModule> ProductModuleService::list(Context& ctx, const std::string& filter) {
-    StandardMapper<ProductModule> productModuleMapper;
-    netlicensing::list(ctx, productModuleMapper, filter);
-    return productModuleMapper.getItems();
+  Page<ProductModule> ProductModuleService::list(Context& ctx, const std::string& filter) {
+    return listItems<ProductModule>(ctx, filter);
   }
 
-  /**
-   * Updates product module properties. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Product+Module+Services#ProductModuleServices-Updateproductmodule
-   */
-  ProductModule ProductModuleService::update(Context& ctx, const std::string& productModuleNumber, const ProductModule& productModule) {
-    StandardMapper<ProductModule> productModuleMapper;
-    netlicensing::update(ctx, productModuleMapper, productModuleNumber, productModule);
-    return productModuleMapper.getItems().front();
+  ProductModule ProductModuleService::update(Context& ctx, const std::string& productModuleNumber,
+                                             const ProductModule& productModule) {
+    return updateItem(ctx, productModuleNumber, productModule);
   }
 
-  /**
-   * Deletes product module. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Product+Module+Services#ProductModuleServices-Deleteproductmodule
-   */
   void ProductModuleService::del(Context& ctx, const std::string& productModuleNumber, bool forceCascade) {
     netlicensing::del<ProductModule>(ctx, productModuleNumber, forceCascade);
   }
 
-  /**
-   * C++ representation of the License Template Service. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/License+Template+Services
-   */
+  // ---------------------------------------------------------- LicenseTemplate
+  // https://netlicensing.io/wiki/license-template-services
 
-  /**
-   * Creates new license template object with given properties. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/License+Template+Services#LicenseTemplateServices-Createlicensetemplate
-   */
   LicenseTemplate LicenseTemplateService::create(Context& ctx, const LicenseTemplate& licenseTemplate) {
-    StandardMapper<LicenseTemplate> licenseTemplateMapper;
-    netlicensing::create(ctx, licenseTemplateMapper, licenseTemplate);
-    return licenseTemplateMapper.getItems().front();
+    return createItem(ctx, licenseTemplate);
   }
 
-  /**
-   * Get license template object with. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/License+Template+Services#LicenseTemplateServices-Getlicensetemplate
-   */
   LicenseTemplate LicenseTemplateService::get(Context& ctx, const std::string& licenseTemplateNumber) {
-    StandardMapper<LicenseTemplate> licenseTemplateMapper;
-    netlicensing::get(ctx, licenseTemplateMapper, licenseTemplateNumber);
-    return licenseTemplateMapper.getItems().front();
+    return getItem<LicenseTemplate>(ctx, licenseTemplateNumber);
   }
 
-  /**
-   * Returns all license templates of a vendor. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/License+Template+Services#LicenseTemplateServices-Licensetemplateslist
-   */
-  std::list<LicenseTemplate> LicenseTemplateService::list(Context& ctx, const std::string& filter) {
-    StandardMapper<LicenseTemplate> licenseTemplateMapper;
-    netlicensing::list(ctx, licenseTemplateMapper, filter);
-    return licenseTemplateMapper.getItems();
+  Page<LicenseTemplate> LicenseTemplateService::list(Context& ctx, const std::string& filter) {
+    return listItems<LicenseTemplate>(ctx, filter);
   }
 
-  /**
-   * Updates license template properties. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/License+Template+Services#LicenseTemplateServices-Updatelicensetemplate
-   */
-  LicenseTemplate LicenseTemplateService::update(Context& ctx, const std::string& licenseTemplateNumber, const LicenseTemplate& licenseTemplate) {
-    StandardMapper<LicenseTemplate> licenseTemplateMapper;
-    netlicensing::update(ctx, licenseTemplateMapper, licenseTemplateNumber, licenseTemplate);
-    return licenseTemplateMapper.getItems().front();
+  LicenseTemplate LicenseTemplateService::update(Context& ctx, const std::string& licenseTemplateNumber,
+                                                 const LicenseTemplate& licenseTemplate) {
+    return updateItem(ctx, licenseTemplateNumber, licenseTemplate);
   }
 
-  /**
-   * Deletes license template. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/License+Template+Services#LicenseTemplateServices-Deletelicensetemplate
-   */
   void LicenseTemplateService::del(Context& ctx, const std::string& licenseTemplateNumber, bool forceCascade) {
     netlicensing::del<LicenseTemplate>(ctx, licenseTemplateNumber, forceCascade);
   }
 
-  /**
-  * C++ representation of the Licensee Service. See NetLicensingAPI JavaDoc for details:
-  * https://www.labs64.de/confluence/display/NLICPUB/Licensee+Services
-  */
+  // ----------------------------------------------------------------- Licensee
+  // https://netlicensing.io/wiki/licensee-services
 
-  /**
-  * Creates new licensee object with given properties. See NetLicensingAPI JavaDoc for details:
-  * https://www.labs64.de/confluence/display/NLICPUB/Licensee+Services#LicenseeServices-Createlicensee
-  */
   Licensee LicenseeService::create(Context& ctx, const Licensee& licensee) {
-    StandardMapper<Licensee> licenseeMapper;
-    netlicensing::create(ctx, licenseeMapper, licensee);
-    return licenseeMapper.getItems().front();
+    return createItem(ctx, licensee);
   }
 
-  /**
-   * Get licensee object with. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Licensee+Services#LicenseeServices-Getlicensee
-   */
   Licensee LicenseeService::get(Context& ctx, const std::string& licenseeNumber) {
-    StandardMapper<Licensee> licenseeMapper;
-    netlicensing::get(ctx, licenseeMapper, licenseeNumber);
-    return licenseeMapper.getItems().front();
+    return getItem<Licensee>(ctx, licenseeNumber);
   }
 
-  /**
-  * Updates licensee properties. See NetLicensingAPI for details:
-  * https://www.labs64.de/confluence/display/NLICPUB/Licensee+Services#LicenseeServices-Updatelicensee
-  */
   Licensee LicenseeService::update(Context& ctx, const std::string& number, const Licensee& licensee) {
-    StandardMapper<Licensee> licenseeMapper;
-    netlicensing::update(ctx, licenseeMapper, number, licensee);
-    return licenseeMapper.getItems().front();
+    return updateItem(ctx, number, licensee);
   }
 
-  /**
-  * Deletes licensee. See NetLicensingAPI for details:
-  * https://www.labs64.de/confluence/display/NLICPUB/Licensee+Services#LicenseeServices-Deletelicensee
-  */
   void LicenseeService::del(Context& ctx, const std::string& licenseeNumber, bool forceCascade) {
     netlicensing::del<Licensee>(ctx, licenseeNumber, forceCascade);
   }
 
-  /**
-  * Returns all licensees of a vendor. See NetLicensingAPI for details:
-  * https://www.labs64.de/confluence/display/NLICPUB/Licensee+Services#LicenseeServices-Licenseeslist
-  */
-  std::list<Licensee> LicenseeService::list(Context& ctx, const std::string& filter) {
-    StandardMapper<Licensee> licenseeMapper;
-    netlicensing::list(ctx, licenseeMapper, filter);
-    return licenseeMapper.getItems();
+  Page<Licensee> LicenseeService::list(Context& ctx, const std::string& filter) {
+    return listItems<Licensee>(ctx, filter);
   }
 
-  /**
-   * Validates active licenses of the licensee. See NetLicensingAPI for details:
-   * https://netlicensing.io/wiki/licensee-services#validate-licensee
-   */
-  [[deprecated("Use LicenseeService::validate(Context, std::string, ValidationParameters) instead")]]
   ValidationResult LicenseeService::validate(Context& ctx,
     const std::string& licenseeNumber,
-    const std::string& productNumber/* = std::string()*/,
-    const std::string& licenseeName/* = std::string()*/,
+    const std::string& productNumber,
+    const std::string& licenseeName,
     const parameters_type& validationParameters) {
-
-      ValidationParameters vp;
-
-      vp.setProductNumber(productNumber);
-      vp.setLicenseeName(licenseeName);
-
-      // Add licensing model specific validation parameters
-      for (parameters_type::const_iterator paramIt = validationParameters.begin();
-          paramIt != validationParameters.end(); ++paramIt) {
-          vp.setLicenseeProperty(escape_string(paramIt->first), escape_string(paramIt->second));
-      }
-
-      return LicenseeService::validate(ctx, licenseeNumber, vp);
+    ValidationParameters vp;
+    vp.setProductNumber(productNumber);
+    vp.setLicenseeName(licenseeName);
+    for (const auto& parameter : validationParameters) {
+      vp.setLicenseeProperty(parameter.first, parameter.second);
+    }
+    return LicenseeService::validate(ctx, licenseeNumber, vp);
   }
 
   /**
-  * Validates active licenses of the licensee.
-  * In the case of multiple product modules validation, required parameters indexes will be added automatically.
-  * See NetLicensingAPI for details: https://netlicensing.io/wiki/licensee-services#validate-licensee
-  */
-  ValidationResult LicenseeService::validate(Context& ctx, 
+   * Validates the licensee. With several product modules, the parameters of each module get the
+   * same index suffix: productModuleNumber0, sessionId0, productModuleNumber1, ...
+   */
+  ValidationResult LicenseeService::validate(Context& ctx,
     const std::string& licenseeNumber,
     const ValidationParameters& validationParameters) {
-      std::string endpoint = std::string(LICENSEE_ENDPOINT_PATH) + "/" + escape_string(licenseeNumber) + "/" + ENDPOINT_PATH_VALIDATE;
-      parameters_type params;
+    long http_code = 0;
+    std::string res = ctx.post(validatePath(licenseeNumber), toParameters(validationParameters), http_code);
 
-      if (!escape_string(validationParameters.getProductNumber()).empty()) {
-        params.push_back(std::make_pair(PRODUCT_NUMBER, escape_string(validationParameters.getProductNumber())));
-      }
+    ValidationResult validationResult;
+    ValidationResultMapper mapper(validationResult);
+    map_response(mapper, http_code, res);
 
-      for (auto const& ent1 : validationParameters.getLicenseeProperties()) {
-          auto const &key = ent1.first;
-          auto const& value = ent1.second;
-          params.push_back(std::make_pair(key, escape_string(value)));
-      }
-
-      int paramIt = 0;
-      for(auto const &ent1 : validationParameters.getParameters()) {
-        auto const &productModuleNumber = ent1.first;
-        auto const &productModuleParameters = ent1.second;
-        params.push_back(std::make_pair(PRODUCT_MODULE_NUMBER + std::to_string(paramIt), escape_string(productModuleNumber)));
-
-        for(auto const &ent2 : productModuleParameters) {
-          auto const &inner_key   = ent2.first;
-          auto const &inner_value = ent2.second;
-          params.push_back(std::make_pair(escape_string(inner_key) + std::to_string(paramIt), escape_string(inner_value)));
-        }
-        paramIt++;
-      }
-
-      long http_code;
-      std::string res = ctx.post(endpoint, params, http_code);
-      ValidationResult validationResult;
-      ValidationResultMapper vrm(validationResult);
-      traverse(vrm, res);
-
-      //convert ttl in time_t
-      Json::Value root;
-      Json::Reader reader;
-      bool parsingSuccessful = reader.parse(res.c_str(), root);
-      if (parsingSuccessful) {
-        Json::FastWriter fastWriter;
-        //ttl returns with new line character ("\n") is appended at the end of the string and "\" at the begin of string.
-        std::string ttl = fastWriter.write(root["ttl"]);
-        struct tm ttlTime;
-        std::size_t isNull = ttl.find("null");
-        if (isNull==std::string::npos) {
-          ttlTime.tm_year = atoi(ttl.substr(1,4).c_str()) - 1900; /* years since 1900 */
-          ttlTime.tm_mon = atoi(ttl.substr(6, 2).c_str()) - 1;
-          ttlTime.tm_mday = atoi(ttl.substr(9, 2).c_str());
-          ttlTime.tm_hour = atoi(ttl.substr(12, 2).c_str());
-          ttlTime.tm_min = atoi(ttl.substr(15, 2).c_str());
-          ttlTime.tm_sec = atoi(ttl.substr(18, 2).c_str());
-        }
-        time_t rawtime = mktime(&ttlTime);
-        validationResult.setTtl(rawtime);
-      }
-
-      if (http_code != 200) {
-        throw RestException(vrm.getInfos(), http_code);
-      }
-
-      return validationResult;
+    Json::Value root;
+    if (parse_json(res, root) && root["ttl"].isString()) {
+      validationResult.setTtl(parseUtc(root["ttl"].asString()));
+    }
+    return validationResult;
   }
 
-  /**
-  * Transfer licenses between licensees.:
-  * https://www.labs64.de/confluence/display/NLICPUB/Licensee+Services#LicenseeServices-Transferlicenses
-  */
+  std::string LicenseeService::retrieveValidationFile(Context& ctx, const std::string& licenseeNumber,
+                                                      const ValidationParameters& validationParameters) {
+    long http_code = 0;
+    std::string res = ctx.post(validatePath(licenseeNumber), toParameters(validationParameters),
+                               http_code, "application/xml");
+    check_response(http_code, res);
+    return res;
+  }
+
   void LicenseeService::transfer(Context& ctx, const std::string& licenseeNumber, const std::string& sourceLicenseeNumber) {
-    std::string endpoint = "licensee/" + escape_string(licenseeNumber) + "/" + ENDPOINT_PATH_TRANSFER;
     parameters_type params;
-    if (!sourceLicenseeNumber.empty()) params.push_back(std::make_pair(SOURCE_LICENSEE_NUMBER, escape_string(sourceLicenseeNumber)));
+    if (!sourceLicenseeNumber.empty()) {
+      params.push_back(std::make_pair(SOURCE_LICENSEE_NUMBER, sourceLicenseeNumber));
+    }
 
-    long http_code;
-    std::string res = ctx.post(endpoint, params, http_code);
+    long http_code = 0;
+    std::string res = ctx.post(path(LICENSEE_ENDPOINT_PATH, licenseeNumber, ENDPOINT_PATH_TRANSFER), params, http_code);
+    check_response(http_code, res);
   }
 
-  /**
-   * C++ representation of the License. See NetLicensingAPI JavaDoc for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/License+Services
-   */
+  // ------------------------------------------------------------------ License
+  // https://netlicensing.io/wiki/license-services
 
-  /**
-   * Creates new license object with given properties. See NetLicensingAPI JavaDoc for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/License+Services#LicenseServices-Createlicense
-   */
   License LicenseService::create(Context& ctx, const License& license) {
-    StandardMapper<License> licenseMapper;
-    netlicensing::create(ctx, licenseMapper, license);
-    return licenseMapper.getItems().front();
+    return createItem(ctx, license);
   }
 
-  /**
-   * Get license object with. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/License+Services#LicenseServices-Getlicense
-   */
+  License LicenseService::create(Context& ctx, const License& license, const std::string& transactionNumber) {
+    parameters_type extra;
+    if (!transactionNumber.empty()) extra.push_back(std::make_pair(TRANSACTION_NUMBER, transactionNumber));
+    return createItem(ctx, license, extra);
+  }
+
   License LicenseService::get(Context& ctx, const std::string& licenseNumber) {
-    StandardMapper<License> licenseMapper;
-    netlicensing::get(ctx, licenseMapper, licenseNumber);
-    return licenseMapper.getItems().front();
+    return getItem<License>(ctx, licenseNumber);
   }
 
-  /**
-   * Updates license properties. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/License+Services#LicenseServices-Updatelicense
-   */
   License LicenseService::update(Context& ctx, const std::string& number, const License& license) {
-    StandardMapper<License> licenseMapper;
-    netlicensing::update(ctx, licenseMapper, number, license);
-    return licenseMapper.getItems().front();
+    return updateItem(ctx, number, license);
   }
 
-  /**
-   * Deletes license. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/License+Services#LicenseServices-Deletelicense
-   */
+  License LicenseService::update(Context& ctx, const std::string& number, const License& license,
+                                 const std::string& transactionNumber) {
+    parameters_type extra;
+    if (!transactionNumber.empty()) extra.push_back(std::make_pair(TRANSACTION_NUMBER, transactionNumber));
+    return updateItem(ctx, number, license, extra);
+  }
+
   void LicenseService::del(Context& ctx, const std::string& licenseNumber, bool forceCascade) {
     netlicensing::del<License>(ctx, licenseNumber, forceCascade);
   }
 
-  /**
-   * Returns all licenses of a vendor. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/License+Services#LicenseServices-Licenseslist
-   */
-  std::list<License> LicenseService::list(Context& ctx, const std::string& filter) {
-    StandardMapper<License> licenseMapper;
-    netlicensing::list(ctx, licenseMapper, filter);
-    return licenseMapper.getItems();
+  Page<License> LicenseService::list(Context& ctx, const std::string& filter) {
+    return listItems<License>(ctx, filter);
   }
 
-  /**
-   * C++ representation of the Payment Method. See NetLicensingAPI JavaDoc for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Payment+Method+Services
-   */
+  // ------------------------------------------------------------ PaymentMethod
+  // https://netlicensing.io/wiki/payment-method-services
 
-  /**
-   * Get payment method object with. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Payment+Method+Services#PaymentMethodServices-Getpaymentmethod
-   */
   PaymentMethod PaymentMethodService::get(Context& ctx, const std::string& number) {
-    StandardMapper<PaymentMethod> paymentMethodMapper;
-    netlicensing::get(ctx, paymentMethodMapper, number);
-    return paymentMethodMapper.getItems().front();
+    return getItem<PaymentMethod>(ctx, number);
   }
 
-  /**
-   * Updates payment method. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Payment+Method+Services#PaymentMethodServices-Updatepaymentmethod
-   */
   PaymentMethod PaymentMethodService::update(Context& ctx, const std::string& number, const PaymentMethod& paymentMethod) {
-    StandardMapper<PaymentMethod> paymentMethodMapper;
-    netlicensing::update(ctx, paymentMethodMapper, number, paymentMethod);
-    return paymentMethodMapper.getItems().front();
+    return updateItem(ctx, number, paymentMethod);
   }
 
-  /**
-   * Returns all payment methods. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Payment+Method+Services#PaymentMethodServices-Paymentmethodslist
-   */
-  std::list<PaymentMethod> PaymentMethodService::list(Context& ctx, const std::string& filter) {
-    StandardMapper<PaymentMethod> paymentMethodMapper;
-    netlicensing::list(ctx, paymentMethodMapper, filter);
-    return paymentMethodMapper.getItems();
+  Page<PaymentMethod> PaymentMethodService::list(Context& ctx, const std::string& filter) {
+    return listItems<PaymentMethod>(ctx, filter);
   }
 
-  /**
-   * C++ representation of the Token. See NetLicensingAPI JavaDoc for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Token+Services
-   */
+  // -------------------------------------------------------------------- Token
+  // https://netlicensing.io/wiki/token-services
 
-  /**
-   * Creates new token object with given properties. See NetLicensingAPI JavaDoc for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Token+Services#TokenServices-Createtoken
-   */
   Token TokenService::create(Context& ctx, const Token& token) {
-    StandardMapper<Token> tokenMapper;
-    netlicensing::create(ctx, tokenMapper, token);
-    return tokenMapper.getItems().front();
+    return createItem(ctx, token);
   }
 
-  /**
-   * Get token object with. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Token+Services#TokenServices-Gettoken
-   */
   Token TokenService::get(Context& ctx, const std::string& number) {
-    StandardMapper<Token> tokenMapper;
-    netlicensing::get(ctx, tokenMapper, number);
-    return tokenMapper.getItems().front();
+    return getItem<Token>(ctx, number);
   }
 
-  /**
-   * Deletes token. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Token+Services#TokenServices-Deletetoken
-   */
   void TokenService::del(Context& ctx, const std::string& number, bool forceCascade) {
     netlicensing::del<Token>(ctx, number, forceCascade);
   }
 
-  /**
-   * Returns all tokens. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Token+Services#TokenServices-Tokenslist
-   */
-  std::list<Token> TokenService::list(Context& ctx, const std::string& filter) {
-    StandardMapper<Token> tokenMapper;
-    netlicensing::list(ctx, tokenMapper, filter);
-    return tokenMapper.getItems();
+  Page<Token> TokenService::list(Context& ctx, const std::string& filter) {
+    return listItems<Token>(ctx, filter);
   }
 
-  /**
-   * C++ representation of the Transaction. See NetLicensingAPI JavaDoc for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Transaction+Services
-   */
+  // -------------------------------------------------------------- Transaction
+  // https://netlicensing.io/wiki/transaction-services
 
-  /**
-   * Creates new transaction object with given properties. See NetLicensingAPI JavaDoc for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Transaction+Services#TransactionServices-Createtransaction
-   */
   Transaction TransactionService::create(Context& ctx, const Transaction& transaction) {
-    StandardMapper<Transaction> transactionMapper;
-    netlicensing::create(ctx, transactionMapper, transaction);
-    return transactionMapper.getItems().front();
+    return createItem(ctx, transaction);
   }
 
-  /**
-   * Updates transaction. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Transaction+Services#TransactionServices-Updatetransaction
-   */
   Transaction TransactionService::update(Context& ctx, const std::string& number, const Transaction& transaction) {
-    StandardMapper<Transaction> transactionMapper;
-    netlicensing::update(ctx, transactionMapper, number, transaction);
-    return transactionMapper.getItems().front();
+    return updateItem(ctx, number, transaction);
   }
 
-  /**
-   * Get transaction object with. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Transaction+Services#TransactionServices-Gettransaction
-   */
   Transaction TransactionService::get(Context& ctx, const std::string& number) {
-    StandardMapper<Transaction> transactionMapper;
-    netlicensing::get(ctx, transactionMapper, number);
-    return transactionMapper.getItems().front();
+    return getItem<Transaction>(ctx, number);
   }
 
-  /**
-   * Returns all transaction. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Transaction+Services#TransactionServices-Transactionslist
-   */
-  std::list<Transaction> TransactionService::list(Context& ctx, const std::string& filter) {
-    StandardMapper<Transaction> transactionMapper;
-    netlicensing::list(ctx, transactionMapper, filter);
-    return transactionMapper.getItems();
+  Page<Transaction> TransactionService::list(Context& ctx, const std::string& filter) {
+    return listItems<Transaction>(ctx, filter);
   }
 
-  /**
-   * C++ representation of the Utility Service. See NetLicensingAPI JavaDoc for details:
-   * https://go.netlicensing.io/javadoc/v2/com/labs64/netlicensing/service/UtilityService.html
-   */
+  void TransactionService::sendOrderConfirmation(Context& ctx, const std::string& number) {
+    long http_code = 0;
+    std::string res = ctx.get(path(TRANSACTION_ENDPOINT_PATH, number, ENDPOINT_PATH_SEND_ORDER_CONFIRMATION),
+                              parameters_type(), http_code);
+    check_response(http_code, res);
+  }
 
-  /**
-   * Returns all countries. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Utility+Services
-   */
+  // ------------------------------------------------------------------ Utility
+  // https://netlicensing.io/wiki/utility-services
+
   std::list<Country> UtilityService::listCountries(Context& ctx) {
-    StandardMapper<Country> countryMapper;
-    netlicensing::list(ctx, countryMapper, "");
-    return countryMapper.getItems();
+    return listItems<Country>(ctx, "");
   }
 
-  /**
-   * Returns all licensing models. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Utility+Services#UtilityServices-LicensingModelslist
-   */
   std::list<LicensingModel> UtilityService::listLicensingModels(Context& ctx) {
-    StandardMapper<LicensingModel> licensingModelsMapper;
-    netlicensing::list(ctx, licensingModelsMapper, "");
-    return licensingModelsMapper.getItems();
+    return listItems<LicensingModel>(ctx, "");
   }
 
-  /**
-   * Returns all license types. See NetLicensingAPI for details:
-   * https://www.labs64.de/confluence/display/NLICPUB/Utility+Services#UtilityServices-LicenseTypeslist
-   */
   std::list<LicenseType> UtilityService::listLicenseTypes(Context& ctx) {
-    StandardMapper<LicenseType> licenseTypeMapper;
-    netlicensing::list(ctx, licenseTypeMapper, "");
-    return licenseTypeMapper.getItems();
+    return listItems<LicenseType>(ctx, "");
   }
 
-  /**
- * C++ representation of the Bundle Service. See NetLicensingAPI for details:
- * https://netlicensing.io/wiki/bundle-services
- */
+  std::list<std::string> UtilityService::listCurrencies(Context& ctx) {
+    long http_code = 0;
+    std::string res = ctx.get(std::string(UTILITY_ENDPOINT_PATH) + "/" + ENDPOINT_PATH_CURRENCIES, parameters_type(), http_code);
+    CompositionMapper mapper("Currency");
+    map_response(mapper, http_code, res);
 
- /**
- * Creates new bundle object with given properties. See NetLicensingAPI for details:
- * https://netlicensing.io/wiki/bundle-services#create-bundle
- */
+    std::list<std::string> currencies;
+    for (const Composition& currency : mapper.getItems()) {
+      std::shared_ptr<std::string> name = currency.get(NAME);
+      if (name) currencies.push_back(*name);
+    }
+    return currencies;
+  }
+
+  // ------------------------------------------------------------------- Bundle
+  // https://netlicensing.io/wiki/bundle-services
+
   Bundle BundleService::create(Context& ctx, const Bundle& bundle) {
-      StandardMapper<Bundle> bundleMapper;
-      netlicensing::create(ctx, bundleMapper, bundle);
-      return bundleMapper.getItems().front();
+    return createItem(ctx, bundle);
   }
 
-  /**
-   * Get bundle object with. See NetLicensingAPI for details:
-   * https://netlicensing.io/wiki/bundle-services#get-bundle
-   */
   Bundle BundleService::get(Context& ctx, const std::string& bundleNumber) {
-      StandardMapper<Bundle> bundleMapper;
-      netlicensing::get(ctx, bundleMapper, bundleNumber);
-      return bundleMapper.getItems().front();
+    return getItem<Bundle>(ctx, bundleNumber);
   }
 
-  /**
-  * Updates bundle properties. See NetLicensingAPI for details:
-  * https://netlicensing.io/wiki/bundle-services#update-bundle
-  */
   Bundle BundleService::update(Context& ctx, const std::string& bundleNumber, const Bundle& bundle) {
-      StandardMapper<Bundle> bundleMapper;
-      netlicensing::update(ctx, bundleMapper, bundleNumber, bundle);
-      return bundleMapper.getItems().front();
+    return updateItem(ctx, bundleNumber, bundle);
   }
 
-  /**
-  * Deletes bundle. See NetLicensingAPI for details:
-  * https://netlicensing.io/wiki/bundle-services#delete-bundle
-  */
-  void BundleService::del(Context& ctx, const std::string& bundleNumber, bool forceCascade) {
-      netlicensing::del<Bundle>(ctx, bundleNumber, forceCascade);
+  void BundleService::del(Context& ctx, const std::string& bundleNumber, bool /*forceCascade*/) {
+    netlicensing::del<Bundle>(ctx, bundleNumber, false);
   }
 
-  /**
-  * Returns all bundles of a vendor. See NetLicensingAPI for details:
-  * https://netlicensing.io/wiki/bundle-services#bundles-list
-  */
-  std::list<Bundle> BundleService::list(Context& ctx, const std::string& filter) {
-      StandardMapper<Bundle> bundleMapper;
-      netlicensing::list(ctx, bundleMapper, filter);
-      return bundleMapper.getItems();
+  Page<Bundle> BundleService::list(Context& ctx, const std::string& filter) {
+    return listItems<Bundle>(ctx, filter);
   }
 
-  std::list<License> BundleService::obtain(Context& ctx, const std::string& bundleNumber, const std::string& licenseeNumber, const std::string& transactionNumber) {
-      std::string endpoint = std::string(BUNDLE_ENDPOINT_PATH) + "/" + escape_string(bundleNumber) + "/" + ENDPOINT_PATH_OBTAIN;
-      parameters_type params;
+  std::list<License> BundleService::obtain(Context& ctx, const std::string& bundleNumber,
+                                           const std::string& licenseeNumber, const std::string& transactionNumber) {
+    parameters_type params;
+    params.push_back(std::make_pair(LICENSEE_NUMBER, licenseeNumber));
+    if (!transactionNumber.empty()) {
+      params.push_back(std::make_pair(TRANSACTION_NUMBER, transactionNumber));
+    }
 
-      params.push_back(std::make_pair(LICENSEE_NUMBER, escape_string(licenseeNumber)));
+    long http_code = 0;
+    std::string res = ctx.post(path(BUNDLE_ENDPOINT_PATH, bundleNumber, ENDPOINT_PATH_OBTAIN), params, http_code);
+    StandardMapper<License> mapper;
+    map_response(mapper, http_code, res);
+    return mapper.getItems();
+  }
 
-      if (!escape_string(transactionNumber).empty()) {
-          params.push_back(std::make_pair(TRANSACTION_NUMBER, escape_string(transactionNumber)));
-      }
+  // ------------------------------------------------------------- Notification
+  // https://netlicensing.io/wiki/notifications
 
-      long http_code;
-      std::string res = ctx.post(endpoint, params, http_code);
+  Notification NotificationService::create(Context& ctx, const Notification& notification) {
+    return createItem(ctx, notification);
+  }
 
-      StandardMapper<License> licenseMapper;
-      traverse(licenseMapper, res);
+  Notification NotificationService::get(Context& ctx, const std::string& number) {
+    return getItem<Notification>(ctx, number);
+  }
 
-      if (http_code != 200) {
-          throw RestException(licenseMapper.getInfos(), http_code);
-      }
+  Notification NotificationService::update(Context& ctx, const std::string& number, const Notification& notification) {
+    return updateItem(ctx, number, notification);
+  }
 
-      return licenseMapper.getItems();
+  void NotificationService::del(Context& ctx, const std::string& number) {
+    netlicensing::del<Notification>(ctx, number, false);
+  }
+
+  Page<Notification> NotificationService::list(Context& ctx, const std::string& filter) {
+    return listItems<Notification>(ctx, filter);
+  }
+
+  // ----------------------------------------------------------- LicensingModel
+  // https://netlicensing.io/wiki/pricing-table
+
+  std::string LicensingModelService::renderPricingTable(Context& ctx, const std::string& productModuleNumber) {
+    parameters_type params;
+    params.push_back(std::make_pair(PRODUCT_MODULE_NUMBER, productModuleNumber));
+    const std::string endpoint = std::string(LICENSING_MODEL_ENDPOINT_PATH) + "/" + ENDPOINT_PATH_PRICING_TABLE_RENDER;
+
+    long http_code = 0;
+    std::string res = ctx.get(endpoint, params, http_code, "text/html");
+    check_response(http_code, res);
+    return res;
+  }
+
+  // ---------------------------------------------------------------- Reporting
+  // https://netlicensing.io/wiki/reporting
+
+  Composition ReportingService::getReport(Context& ctx, const std::string& reportName, const std::string& filter) {
+    parameters_type params;
+    if (!filter.empty()) {
+      params.push_back(std::make_pair(FILTER, filter));
+    }
+
+    long http_code = 0;
+    std::string res = ctx.get(std::string(REPORTING_ENDPOINT_PATH) + "/" + escape_string(reportName), params, http_code);
+    CompositionMapper mapper("Chart");
+    map_response(mapper, http_code, res);
+    if (mapper.getItems().empty()) {
+      throw RestException(mapper.getInfos(), static_cast<int>(http_code));
+    }
+    return mapper.getItems().front();
   }
 }
