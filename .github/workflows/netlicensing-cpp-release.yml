@@ -1,0 +1,43 @@
+name: NetLicensing C++ Client - Release
+
+# Creates the GitHub release of the version in include/netlicensing/version.h, with release notes
+# generated from the pull requests merged since the previous release.
+# Start it by hand on master after the version was bumped.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/netlicensing-cpp-ci.yml
+
+  release:
+    needs: test
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Read the version
+      id: version
+      run: |
+        version=$(sed -n 's/^#define NETLICENSING_VERSION "\(.*\)"$/\1/p' include/netlicensing/version.h)
+        [ -n "$version" ] || { echo "No version found in version.h"; exit 1; }
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
+    - name: Create the release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        VERSION: ${{ steps.version.outputs.version }}
+      run: |
+        if gh release view "$VERSION" >/dev/null 2>&1; then
+          echo "Release $VERSION exists already: bump the version in include/netlicensing/version.h"
+          exit 1
+        fi
+        gh release create "$VERSION" --target "$GITHUB_SHA" \
+          --title "Labs64 NetLicensing C++ Client v$VERSION" --generate-notes

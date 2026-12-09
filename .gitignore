@@ -3,8 +3,8 @@
 
 # IDE files
 .project
-.vs
-.idea
+.vs/
+.idea/
 
 # Compiled Object files
 *.slo
@@ -36,6 +36,9 @@
 *.app
 
 # Generated and working files and directories
-tests/run_tests
-build*
+build*/
+cmake-build-*/
+out/
+.cache/
+compile_commands.json
 .vscode

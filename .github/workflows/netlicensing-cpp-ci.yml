@@ -1,0 +1,71 @@
+name: NetLicensing C++ Client - CI
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux GCC
+            os: ubuntu-latest
+            cxx: g++
+            demo: true
+          - name: Linux Clang
+            os: ubuntu-latest
+            cxx: clang++
+          - name: Linux GCC with sanitizers
+            os: ubuntu-latest
+            cxx: g++
+            flags: -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all
+          - name: macOS
+            os: macos-latest
+          - name: Windows MSVC
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Install libcurl (Linux)
+      if: runner.os == 'Linux'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libcurl4-openssl-dev ninja-build
+
+    - name: Install libcurl (Windows)
+      if: runner.os == 'Windows'
+      run: vcpkg install curl:x64-windows-static-md
+
+    - name: Configure
+      shell: bash
+      run: |
+        args=(-DNETLICENSING_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release)
+        if [ "$RUNNER_OS" = "Linux" ]; then
+          args+=(-G Ninja -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} "-DCMAKE_CXX_FLAGS=${{ matrix.flags }}")
+        fi
+        if [ "$RUNNER_OS" = "Windows" ]; then
+          args+=("-DCMAKE_TOOLCHAIN_FILE=$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+                 -DVCPKG_TARGET_TRIPLET=x64-windows-static-md)
+        fi
+        cmake -S . -B build "${args[@]}"
+
+    - name: Build
+      run: cmake --build build --config Release
+
+    - name: Test
+      run: ctest --test-dir build --build-config Release --output-on-failure
+
+    - name: Run the demo against the live API
+      if: matrix.demo
+      run: ./build/netlicensing-client-demo
