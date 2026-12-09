@@ -174,6 +174,11 @@ the signature itself.
 
 A `Context` holds one connection and is not thread-safe. Use one context per thread.
 
+### macOS
+
+Apple's `MacTypes.h` declares a global `FixedPoint`. If your code includes it, for example through
+CoreFoundation, write `netlicensing::FixedPoint` rather than relying on `using namespace netlicensing`.
+
 ## Demo
 
 `netlicensing-client-demo` goes through the services with the public demo account (`demo`/`demo`)

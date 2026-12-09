@@ -215,7 +215,7 @@ TEST_F(Services, LicenseTemplateCrud) {
 
   LicenseTemplate t;
   t.setProductModuleNumber("PM1");
-  t.setPrice(FixedPoint("5.00"));
+  t.setPrice(netlicensing::FixedPoint("5.00"));
   t.setCurrency(Currency::EUR);
   EXPECT_EQ("5.00", LicenseTemplateService::create(ctx, t).getPrice().toString());
   EXPECT_EQ("PM1", field(server.last().form(), "productModuleNumber"));
