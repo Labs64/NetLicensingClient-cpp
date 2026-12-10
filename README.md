@@ -1,71 +1,19 @@
-<a href="https://netlicensing.io"><img src="https://netlicensing.io/img/netlicensing-stage-twitter.jpg" alt="Innovative License Management Solution"></a>
+<a href="https://netlicensing.io"><img src="https://netlicensing.io/img/netlicensing-stage-twitter.jpg" alt="Labs64 NetLicensing"></a>
 
-# [Labs64 NetLicensing](https://netlicensing.io) Client (C++)
+# NetLicensing Client for C++
 
-[![Build Status](https://github.com/Labs64/NetLicensingClient-cpp/actions/workflows/netlicensing-cpp-ci.yml/badge.svg?branch=master)](https://github.com/Labs64/NetLicensingClient-cpp/actions/workflows/netlicensing-cpp-ci.yml)
-[![Apache License 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://github.com/Labs64/NetLicensingClient-cpp/blob/master/LICENSE)
-[![📖 Documentation](https://img.shields.io/badge/📖%20Documentation-Wiki-AB6543.svg)](https://netlicensing.io/wiki/restful-api)
+Official C++ client, built for [Labs64 NetLicensing](https://netlicensing.io).
 
-A C++ library for the [NetLicensing RESTful API](https://netlicensing.io/wiki/restful-api). Use it to
-validate licenses from your application, and to manage products, licensees and licenses from your
-back office.
+[![CI](https://github.com/Labs64/NetLicensingClient-cpp/actions/workflows/netlicensing-cpp-ci.yml/badge.svg?branch=master)](https://github.com/Labs64/NetLicensingClient-cpp/actions/workflows/netlicensing-cpp-ci.yml)
+[![Release](https://img.shields.io/github/v/release/Labs64/NetLicensingClient-cpp)](https://github.com/Labs64/NetLicensingClient-cpp/releases/latest)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://github.com/Labs64/NetLicensingClient-cpp/blob/master/LICENSE)
+[![Wiki](https://img.shields.io/badge/Documentation-Wiki-AB6543.svg)](https://netlicensing.io/wiki/)
 
-## Requirements
+Validate licenses in your application, and manage products, customers and licenses from your backend. Needs C++14, CMake 3.16+ and libcurl.
 
-- A C++14 compiler: GCC 5+, Clang 3.4+, MSVC 2017+ or Xcode
-- CMake 3.16 or newer
-- [libcurl](https://curl.se/libcurl/) with its development files
+## Install
 
-[jsoncpp](https://github.com/open-source-parsers/jsoncpp) comes with the library. To use an installed
-jsoncpp instead, configure with `-DNETLICENSING_USE_SYSTEM_JSONCPP=ON`.
-
-## Build
-
-Linux (Debian, Ubuntu):
-
-```sh
-sudo apt-get install cmake g++ libcurl4-openssl-dev
-cmake -S . -B build
-cmake --build build
-```
-
-macOS: install the Xcode command line tools and CMake (`brew install cmake`). macOS ships libcurl.
-Then run the two `cmake` commands above.
-
-Windows: get libcurl from [vcpkg](https://vcpkg.io) and pass its toolchain file to CMake:
-
-```bat
-vcpkg install curl:x64-windows
-cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=%VCPKG_ROOT%\scripts\buildsystems\vcpkg.cmake
-cmake --build build --config Release
-```
-
-The build produces the static library `netlicensing` and the demo program `netlicensing-client-demo`.
-
-### Static linking
-
-`netlicensing` is always a static library. To link libcurl statically as well on Windows, use a
-static vcpkg triplet. Choose the C runtime with `CMAKE_MSVC_RUNTIME_LIBRARY`, and build libcurl and
-your application with the same one: mixing them gives warning LNK4098.
-
-```bat
-rem static libcurl, C runtime as a DLL (/MD)
-vcpkg install curl:x64-windows-static-md
-cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=%VCPKG_ROOT%\scripts\buildsystems\vcpkg.cmake ^
-  -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
-
-rem everything static, including the C runtime (/MT)
-vcpkg install curl:x64-windows-static
-cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=%VCPKG_ROOT%\scripts\buildsystems\vcpkg.cmake ^
-  -DVCPKG_TARGET_TRIPLET=x64-windows-static -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
-```
-
-On Linux and macOS, CMake links the libcurl it finds; point `CMAKE_PREFIX_PATH` at a static build
-of libcurl to link it statically.
-
-## Use it in your project
-
-With CMake, add the library to your build and link the `netlicensing::netlicensing` target:
+Add it with CMake:
 
 ```cmake
 include(FetchContent)
@@ -77,10 +25,9 @@ FetchContent_MakeAvailable(netlicensing)
 target_link_libraries(your_app PRIVATE netlicensing::netlicensing)
 ```
 
-Or install it (`cmake --install build --prefix <dir>`) and use `find_package(netlicensing 2.11 REQUIRED)`
-with the same target.
+## Quickstart
 
-## Validate a license
+Check whether a customer may use your product:
 
 ```cpp
 #include <iostream>
@@ -92,138 +39,32 @@ int main() {
   Context ctx;
   ctx.set_base_url("https://go.netlicensing.io/core/v2/rest");
   ctx.set_security_mode(Context::APIKEY_IDENTIFICATION);
-  ctx.set_api_key("your-api-key");
+  ctx.set_api_key("YOUR_API_KEY");
 
   ValidationParameters parameters;
-  parameters.setProductNumber("P001");  // lets NetLicensing create the licensee on first use
+  parameters.setProductNumber("P001");
 
-  try {
-    ValidationResult result = LicenseeService::validate(ctx, "customer-42", parameters);
-    std::shared_ptr<std::string> valid = result.getProductModuleValidation("M001").get("valid");
-    std::cout << "Licensed: " << (valid && *valid == "true" ? "yes" : "no") << std::endl;
-  } catch (const RestException& e) {
-    std::cerr << e.what() << std::endl;  // NetLicensing answered with an error
-  } catch (const ServiceException& e) {
-    std::cerr << e.what() << std::endl;  // no answer: network error or timeout
-  }
+  ValidationResult result = LicenseeService::validate(ctx, "customer-42", parameters);
+
+  auto valid = result.getProductModuleValidation("M001").get("valid");
+  std::cout << "licensed: " << (valid && *valid == "true" ? "yes" : "no") << std::endl;
 }
 ```
 
-Use an API key with the role `ROLE_APIKEY_LICENSEE` in software you ship to customers, never your
-vendor password. See [Security](https://netlicensing.io/wiki/security).
+Replace `YOUR_API_KEY` with an [API key](https://netlicensing.io/wiki/security) (use the role `ROLE_APIKEY_LICENSEE` in software you ship), `P001` with your product number and `M001` with your product module number. `customer-42` is your own ID for the customer.
 
-Licensing models take extra validation parameters per product module, for example a session for
-Floating or a node secret for NodeLocked:
+## Documentation
 
-```cpp
-parameters.setProductModuleValidationParameters("M001", "sessionId", "session-1");
-parameters.setProductModuleValidationParameters("M001", "action", "checkOut");
-```
-
-`setDryRun(true)` validates without saving anything, such as a checked-out session or a recorded use.
-
-## Services
-
-Each service is a class with static functions that take the `Context` first.
-
-| Service | Operations |
+| Read | For |
 |---|---|
-| `ProductService` | `get`, `create`, `update`, `del`, `list`, `resolveDiscount` |
-| `ProductModuleService` | `get`, `create`, `update`, `del`, `list` |
-| `LicenseTemplateService` | `get`, `create`, `update`, `del`, `list` |
-| `LicenseeService` | `get`, `create`, `update`, `del`, `list`, `validate`, `retrieveValidationFile`, `transfer` |
-| `LicenseService` | `get`, `create`, `update`, `del`, `list` |
-| `TransactionService` | `get`, `create`, `update`, `list`, `sendOrderConfirmation` |
-| `TokenService` | `get`, `create`, `del`, `list` |
-| `PaymentMethodService` | `get`, `update`, `list` |
-| `BundleService` | `get`, `create`, `update`, `del`, `list`, `obtain` |
-| `NotificationService` | `get`, `create`, `update`, `del`, `list` |
-| `UtilityService` | `listCountries`, `listLicensingModels`, `listLicenseTypes`, `listCurrencies` |
-| `LicensingModelService` | `renderPricingTable` |
-| `ReportingService` | `getReport` |
+| [Licensing models](https://netlicensing.io/wiki/licensing-models) | Try & Buy, Subscription, Floating, Node-Locked and more |
+| [Security](https://netlicensing.io/wiki/security) | API keys and roles |
+| [Offline validation](https://netlicensing.io/wiki/offline-license-validation) | keep licensing without a connection |
+| [REST API](https://netlicensing.io/wiki/restful-api) | every operation and field |
+| [Demo program](https://github.com/Labs64/NetLicensingClient-cpp/tree/master/client_demo) | a walk through the services |
 
-The [API reference](https://netlicensing.io/wiki/restful-api) describes each operation and its fields.
-Fields without a setter, for example the `timeVolume` of a license template, are custom properties:
-set them with `addProperty` and read them with `getProperties`. The constants for their names are in
-`netlicensing/constants.h`.
-
-### Updates
-
-`update` sends only the fields you set on the object, and NetLicensing keeps the others. To change
-one field, set it on a new object:
-
-```cpp
-Licensee change;
-change.setName("New name");
-LicenseeService::update(ctx, "customer-42", change);
-```
-
-`active` is always sent and is `true` unless you set it, so `update` also activates an inactive entity.
-
-### Lists and paging
-
-`list` returns a `Page`: a `std::list` with the paging information of the response. Choose the page
-with the filter:
-
-```cpp
-Page<Licensee> page = LicenseeService::list(ctx, "page=0;items=50");
-std::cout << page.size() << " of " << page.getTotalItems() << std::endl;
-if (page.hasNext()) { /* ask for "page=1;items=50" */ }
-```
-
-A filter is a `;`-separated list of `key=value` pairs. Pass an empty string for the defaults.
-
-### Errors
-
-- `RestException`: NetLicensing answered with an error. `http_code()` is the HTTP status,
-  `error_id()` the error, for example `NotFoundException`, and `get_details()` all messages of the
-  response. NetLicensing answers a request for an entity that does not exist with status 400.
-- `ServiceException`: there was no answer, for example because of a network error or the timeout
-  set with `Context::set_timeout` (100 seconds by default). `return_code()` is the libcurl error.
-- `MalformedArgumentsException`: an argument the library could not use, for example a price in
-  the wrong format.
-
-### Offline validation
-
-`LicenseeService::retrieveValidationFile` returns the validation response as XML, so your
-application can store it and check it later without a connection. Call `setForOfflineUse(true)` on
-the validation parameters, and use an API key with a private key so that the file is signed. See
-[Offline validation](https://netlicensing.io/wiki/offline-validation). The library does not check
-the signature itself.
-
-### Threads
-
-A `Context` holds one connection and is not thread-safe. Use one context per thread.
-
-### Name clashes with system headers
-
-Some system headers declare global names that the library also uses: `FixedPoint` in Apple's
-`MacTypes.h`, `CURRENCY` and `TOKEN_TYPE` in the Windows headers. If your code includes them, write
-`netlicensing::FixedPoint` and so on rather than relying on `using namespace netlicensing`.
-
-## Demo
-
-`netlicensing-client-demo` goes through the services with the public demo account (`demo`/`demo`)
-and deletes what it created at the end. To use your own account, set `NETLICENSING_USERNAME` and
-`NETLICENSING_PASSWORD`.
-
-## Tests
-
-The tests use [GoogleTest](https://github.com/google/googletest) and a local HTTP server
-([cpp-httplib](https://github.com/yhirose/cpp-httplib)) that plays NetLicensing, so they do not need
-the network after CMake has downloaded both:
-
-```sh
-cmake -S . -B build -DNETLICENSING_BUILD_TESTS=ON
-cmake --build build
-ctest --test-dir build --output-on-failure
-```
-
-## Releases
-
-What changed in each version is in its [release notes](https://github.com/Labs64/NetLicensingClient-cpp/releases).
+Found a bug or missing something? [Open an issue](https://github.com/Labs64/NetLicensingClient-cpp/issues). Pull requests are welcome.
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE). jsoncpp is under the MIT license, see
-[third_party/jsoncpp/LICENSE](third_party/jsoncpp/LICENSE).
+[Apache License 2.0](https://github.com/Labs64/NetLicensingClient-cpp/blob/master/LICENSE). Bundled jsoncpp is [MIT licensed](https://github.com/Labs64/NetLicensingClient-cpp/blob/master/third_party/jsoncpp/LICENSE).
