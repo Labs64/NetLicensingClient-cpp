@@ -70,10 +70,10 @@ class LicenseeService {
   static Licensee update(Context& ctx, const std::string& licenseeNumber, const Licensee&);
   static void del(Context& ctx, const std::string& licenseeNumber, bool forceCascade);
   static Page<Licensee> list(Context& ctx, const std::string& filter);
-  DEPRECATED(static ValidationResult validate(Context& ctx, const std::string& licenseeNumber,
+  [[deprecated]] static ValidationResult validate(Context& ctx, const std::string& licenseeNumber,
     const std::string& productNumber = std::string(),
     const std::string& licenseeName = std::string(),
-    const parameters_type& validationParameters = parameters_type()));
+    const parameters_type& validationParameters = parameters_type());
   static ValidationResult validate(Context& ctx, const std::string& licenseeNumber,
     const ValidationParameters& validationParameters);
   /**
