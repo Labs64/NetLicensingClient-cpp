@@ -17,7 +17,8 @@ static const char unreserved_chars[] =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
   "0123456789";
 
-static const char hex_chars[] = "0123456789abcdef";
+// upper case, as RFC 3986 recommends
+static const char hex_chars[] = "0123456789ABCDEF";
 
 std::string escape_string(const std::string& s) {
   std::string ret;

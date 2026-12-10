@@ -219,26 +219,9 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-## Changes in 2.11
+## Releases
 
-2.11 keeps the API of 2.10, apart from the renamed macros in the last point. A few things work
-differently:
-
-- `update` sends only the fields that were set (see [Updates](#updates)). Before, unset text fields
-  were sent empty and cleared on the server.
-- `create` and `update` of a license no longer send `price` and `currency`: they are read-only and
-  copied from the license template.
-- `list` returns a `Page`, which is a `std::list`.
-- `LicenseeService::transfer` throws `RestException` when the transfer fails. Before, failures were
-  ignored.
-- Validation parameters are encoded once. Before, values with characters such as `@`, `+` or spaces
-  were encoded twice and reached NetLicensing changed.
-- `ValidationResult::getTtl` is read as UTC. It is 0 when the response has no ttl.
-- `RestException::what()` names the HTTP status and the first error instead of "REST error".
-- The tests no longer need Boost. `-DBUILD_TESTS=ON` still works and downloads GoogleTest.
-- The macros `str` and `xstr` of `version.h` are now `NL_STR` and `NL_XSTR`.
-
-Release notes for each version are on the [releases page](https://github.com/Labs64/NetLicensingClient-cpp/releases).
+What changed in each version is in its [release notes](https://github.com/Labs64/NetLicensingClient-cpp/releases).
 
 ## License
 
