@@ -6,7 +6,9 @@
 
 #include "support.h"
 
-using namespace netlicensing;
+// Tests live in the library's namespace: its names then hide global ones of system headers,
+// such as FixedPoint (macOS MacTypes.h) or CURRENCY and TOKEN_TYPE (Windows headers).
+namespace netlicensing {
 
 namespace {
 
@@ -28,24 +30,24 @@ size_t count(const parameters_type& params, const std::string& name) {
 }  // namespace
 
 TEST(FixedPoint, ParsesAndFormatsTwoDecimals) {
-  EXPECT_EQ("12.50", netlicensing::FixedPoint("12.50").toString());
-  EXPECT_EQ("12.50", netlicensing::FixedPoint("12.5").toString());
-  EXPECT_EQ("12.00", netlicensing::FixedPoint("12").toString());
-  EXPECT_EQ("0.05", netlicensing::FixedPoint("0.05").toString());
-  EXPECT_EQ("-3.25", netlicensing::FixedPoint("-3.25").toString());
-  EXPECT_EQ("1234567.89", netlicensing::FixedPoint("1234567.89").toString());
-  EXPECT_EQ("0", netlicensing::FixedPoint("0").toString());
-  EXPECT_EQ("0", netlicensing::FixedPoint("0.00").toString());
-  EXPECT_EQ("0", netlicensing::FixedPoint().toString());
+  EXPECT_EQ("12.50", FixedPoint("12.50").toString());
+  EXPECT_EQ("12.50", FixedPoint("12.5").toString());
+  EXPECT_EQ("12.00", FixedPoint("12").toString());
+  EXPECT_EQ("0.05", FixedPoint("0.05").toString());
+  EXPECT_EQ("-3.25", FixedPoint("-3.25").toString());
+  EXPECT_EQ("1234567.89", FixedPoint("1234567.89").toString());
+  EXPECT_EQ("0", FixedPoint("0").toString());
+  EXPECT_EQ("0", FixedPoint("0.00").toString());
+  EXPECT_EQ("0", FixedPoint().toString());
 }
 
 TEST(FixedPoint, RejectsOtherFormats) {
-  EXPECT_THROW(netlicensing::FixedPoint(""), MalformedArgumentsException);
-  EXPECT_THROW(netlicensing::FixedPoint("abc"), MalformedArgumentsException);
-  EXPECT_THROW(netlicensing::FixedPoint("1.234"), MalformedArgumentsException);
-  EXPECT_THROW(netlicensing::FixedPoint("1,50"), MalformedArgumentsException);
-  EXPECT_THROW(netlicensing::FixedPoint("1."), MalformedArgumentsException);
-  EXPECT_THROW(netlicensing::FixedPoint(".5"), MalformedArgumentsException);
+  EXPECT_THROW(FixedPoint(""), MalformedArgumentsException);
+  EXPECT_THROW(FixedPoint("abc"), MalformedArgumentsException);
+  EXPECT_THROW(FixedPoint("1.234"), MalformedArgumentsException);
+  EXPECT_THROW(FixedPoint("1,50"), MalformedArgumentsException);
+  EXPECT_THROW(FixedPoint("1."), MalformedArgumentsException);
+  EXPECT_THROW(FixedPoint(".5"), MalformedArgumentsException);
 }
 
 TEST(Enums, RoundTripAllValuesOfTheSpec) {
@@ -133,7 +135,7 @@ TEST(Converters, LicenseDoesNotSendReadOnlyPrice) {
   License license;
   license.setLicenseeNumber("L1");
   license.setLicenseTemplateNumber("LT1");
-  license.setPrice(netlicensing::FixedPoint("1.00"));
+  license.setPrice(FixedPoint("1.00"));
   parameters_type params = toParametersList(license);
   EXPECT_EQ("L1", param(params, LICENSEE_NUMBER));
   EXPECT_EQ("LT1", param(params, LICENSE_TEMPLATE_NUMBER));
@@ -145,7 +147,7 @@ TEST(Converters, LicenseTemplateAndBundle) {
   LicenseTemplate licenseTemplate;
   licenseTemplate.setProductModuleNumber("PM1");
   licenseTemplate.setLicenseType(LicenseTypeEnum::TIMEVOLUME);
-  licenseTemplate.setPrice(netlicensing::FixedPoint("9.99"));
+  licenseTemplate.setPrice(FixedPoint("9.99"));
   licenseTemplate.setCurrency(Currency::USD);
   parameters_type params = toParametersList(licenseTemplate);
   EXPECT_EQ("TIMEVOLUME", param(params, LICENSE_TYPE));
@@ -175,7 +177,7 @@ TEST(Converters, TokenTransactionAndNotification) {
   Transaction transaction;
   transaction.setStatus(TransactionStatus::CLOSED);
   transaction.setSource(TransactionSource::SHOP);
-  transaction.setGrandTotal(netlicensing::FixedPoint("10.00"));
+  transaction.setGrandTotal(FixedPoint("10.00"));
   params = toParametersList(transaction);
   EXPECT_EQ("CLOSED", param(params, "status"));  // STATUS is also a macro of <arpa/nameser.h>
   EXPECT_EQ("10.00", param(params, GRAND_TOTAL));
@@ -222,3 +224,5 @@ TEST(ValidationParameters, Flags) {
   vp.setLicenseeName("Name");
   EXPECT_EQ("Name", vp.getLicenseeName().toString());
 }
+
+}  // namespace netlicensing

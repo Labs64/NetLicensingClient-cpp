@@ -4,7 +4,9 @@
 #include "netlicensing/exception.h"
 #include "netlicensing/version.h"
 
-using namespace netlicensing;
+// Tests live in the library's namespace: its names then hide global ones of system headers,
+// such as FixedPoint (macOS MacTypes.h) or CURRENCY and TOKEN_TYPE (Windows headers).
+namespace netlicensing {
 
 TEST(Context, QueryParametersAreAppendedAndEncoded) {
   EXPECT_EQ("http:///xxx/v/", url_with_parameters("http:///xxx/v/", parameters_type()));
@@ -75,3 +77,5 @@ TEST(Version, MacrosAgree) {
   EXPECT_EQ(NETLICENSING_VERSION_MAJOR * 10000 + NETLICENSING_VERSION_MINOR * 100 + NETLICENSING_VERSION_TINY,
             NETLICENSING_VERSION_NUM);
 }
+
+}  // namespace netlicensing

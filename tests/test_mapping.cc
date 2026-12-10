@@ -6,7 +6,9 @@
 
 #include "support.h"
 
-using namespace netlicensing;
+// Tests live in the library's namespace: its names then hide global ones of system headers,
+// such as FixedPoint (macOS MacTypes.h) or CURRENCY and TOKEN_TYPE (Windows headers).
+namespace netlicensing {
 using test::envelope;
 using test::item;
 using test::list;
@@ -228,3 +230,5 @@ TEST(Mapping, XmlErrorMessages) {
   EXPECT_EQ("Requested licensee does not exist", infos.front().getValue());
   EXPECT_TRUE(xml_infos("<html><body>information </body></html>").empty());
 }
+
+}  // namespace netlicensing

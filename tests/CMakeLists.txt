@@ -7,7 +7,11 @@ FetchContent_Declare(httplib
   URL https://github.com/yhirose/cpp-httplib/archive/refs/tags/v0.70.0.tar.gz
   URL_HASH SHA256=8692d235059c79e96967688f172e9db0ae3a3aebceeeadbe8606f28418775a48)
 
-set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+# Build GoogleTest with the same C runtime as the library: the DLL runtime by default, the static
+# one when CMAKE_MSVC_RUNTIME_LIBRARY asks for it. Mixing them gives warning LNK4098.
+if(NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY OR CMAKE_MSVC_RUNTIME_LIBRARY MATCHES "DLL")
+  set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+endif()
 set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
 # the fake server of the tests speaks plain HTTP: no TLS or compression needed
 set(HTTPLIB_USE_OPENSSL_IF_AVAILABLE OFF CACHE BOOL "" FORCE)

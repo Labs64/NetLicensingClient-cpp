@@ -33,6 +33,11 @@ jobs:
             os: macos-latest
           - name: Windows MSVC
             os: windows-latest
+            triplet: x64-windows-static-md
+          - name: Windows MSVC, static runtime
+            os: windows-latest
+            triplet: x64-windows-static
+            runtime: MultiThreaded
     runs-on: ${{ matrix.os }}
     steps:
     - uses: actions/checkout@v7
@@ -45,7 +50,7 @@ jobs:
 
     - name: Install libcurl (Windows)
       if: runner.os == 'Windows'
-      run: vcpkg install curl:x64-windows-static-md
+      run: vcpkg install curl:${{ matrix.triplet }}
 
     - name: Configure
       shell: bash
@@ -56,7 +61,10 @@ jobs:
         fi
         if [ "$RUNNER_OS" = "Windows" ]; then
           args+=("-DCMAKE_TOOLCHAIN_FILE=$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
-                 -DVCPKG_TARGET_TRIPLET=x64-windows-static-md)
+                 -DVCPKG_TARGET_TRIPLET=${{ matrix.triplet }})
+          if [ -n "${{ matrix.runtime }}" ]; then
+            args+=(-DCMAKE_MSVC_RUNTIME_LIBRARY=${{ matrix.runtime }})
+          fi
         fi
         cmake -S . -B build "${args[@]}"
 

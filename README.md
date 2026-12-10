@@ -42,6 +42,27 @@ cmake --build build --config Release
 
 The build produces the static library `netlicensing` and the demo program `netlicensing-client-demo`.
 
+### Static linking
+
+`netlicensing` is always a static library. To link libcurl statically as well on Windows, use a
+static vcpkg triplet. Choose the C runtime with `CMAKE_MSVC_RUNTIME_LIBRARY`, and build libcurl and
+your application with the same one: mixing them gives warning LNK4098.
+
+```bat
+rem static libcurl, C runtime as a DLL (/MD)
+vcpkg install curl:x64-windows-static-md
+cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=%VCPKG_ROOT%\scripts\buildsystems\vcpkg.cmake ^
+  -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
+
+rem everything static, including the C runtime (/MT)
+vcpkg install curl:x64-windows-static
+cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=%VCPKG_ROOT%\scripts\buildsystems\vcpkg.cmake ^
+  -DVCPKG_TARGET_TRIPLET=x64-windows-static -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+```
+
+On Linux and macOS, CMake links the libcurl it finds; point `CMAKE_PREFIX_PATH` at a static build
+of libcurl to link it statically.
+
 ## Use it in your project
 
 With CMake, add the library to your build and link the `netlicensing::netlicensing` target:
@@ -174,10 +195,11 @@ the signature itself.
 
 A `Context` holds one connection and is not thread-safe. Use one context per thread.
 
-### macOS
+### Name clashes with system headers
 
-Apple's `MacTypes.h` declares a global `FixedPoint`. If your code includes it, for example through
-CoreFoundation, write `netlicensing::FixedPoint` rather than relying on `using namespace netlicensing`.
+Some system headers declare global names that the library also uses: `FixedPoint` in Apple's
+`MacTypes.h`, `CURRENCY` and `TOKEN_TYPE` in the Windows headers. If your code includes them, write
+`netlicensing::FixedPoint` and so on rather than relying on `using namespace netlicensing`.
 
 ## Demo
 

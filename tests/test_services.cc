@@ -4,7 +4,9 @@
 
 #include "support.h"
 
-using namespace netlicensing;
+// Tests live in the library's namespace: its names then hide global ones of system headers,
+// such as FixedPoint (macOS MacTypes.h) or CURRENCY and TOKEN_TYPE (Windows headers).
+namespace netlicensing {
 using test::envelope;
 using test::errorEnvelope;
 using test::field;
@@ -215,7 +217,7 @@ TEST_F(Services, LicenseTemplateCrud) {
 
   LicenseTemplate t;
   t.setProductModuleNumber("PM1");
-  t.setPrice(netlicensing::FixedPoint("5.00"));
+  t.setPrice(FixedPoint("5.00"));
   t.setCurrency(Currency::EUR);
   EXPECT_EQ("5.00", LicenseTemplateService::create(ctx, t).getPrice().toString());
   EXPECT_EQ("PM1", field(server.last().form(), "productModuleNumber"));
@@ -523,3 +525,5 @@ TEST_F(Services, GetReport) {
   EXPECT_EQ(1u, report.getProperties().count("Properties"));
   EXPECT_EQ("start=2026-01-01;end=2026-01-31", field(server.last().query(), "filter"));
 }
+
+}  // namespace netlicensing
