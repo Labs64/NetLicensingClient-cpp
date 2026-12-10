@@ -72,8 +72,13 @@ TEST_F(Services, ApiKeyAndAnonymousModes) {
 }
 
 TEST_F(Services, NumbersInThePathAreEncoded) {
-  server.on("GET", "licensee/a%2fb%20c", envelope({item("Licensee", {{"number", "a/b c"}})}));
-  EXPECT_EQ("a/b c", LicenseeService::get(ctx, "a/b c").getNumber().toString());
+  // "/" must stay inside the number: encoded, not a path separator
+  server.on("GET", "licensee/a%2Fb%20c", envelope({item("Licensee", {{"number", "a/b c"}})}));
+  try {
+    EXPECT_EQ("a/b c", LicenseeService::get(ctx, "a/b c").getNumber().toString());
+  } catch (const RestException&) {
+    ADD_FAILURE() << "the server received the path " << server.last().path;
+  }
 }
 
 TEST_F(Services, ErrorResponseBecomesRestException) {

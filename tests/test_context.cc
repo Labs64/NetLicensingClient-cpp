@@ -20,13 +20,13 @@ TEST(Context, QueryParametersAreAppendedAndEncoded) {
 
   parameters_type special;
   special.push_back(std::make_pair("filter", "page=0;items=10 x"));
-  EXPECT_EQ("http://host?filter=page%3d0%3bitems%3d10%20x", url_with_parameters("http://host", special));
+  EXPECT_EQ("http://host?filter=page%3D0%3Bitems%3D10%20x", url_with_parameters("http://host", special));
 }
 
 TEST(Context, EscapeStringKeepsUnreservedCharacters) {
   EXPECT_EQ("abcXYZ019-_.~!*()", escape_string("abcXYZ019-_.~!*()"));
-  EXPECT_EQ("a%20b%26c%3dd%2f%40%2b%25", escape_string("a b&c=d/@+%"));
-  EXPECT_EQ("%c3%a4", escape_string("\xc3\xa4"));
+  EXPECT_EQ("a%20b%26c%3Dd%2F%40%2B%25", escape_string("a b&c=d/@+%"));
+  EXPECT_EQ("%C3%A4", escape_string("\xc3\xa4"));
   EXPECT_EQ("", escape_string(""));
 }
 
