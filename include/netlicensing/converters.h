@@ -18,7 +18,9 @@
 #include "netlicensing/notification.h"
 
 // toParametersList turns an entity into the form fields of a create or update request.
-// A string field is sent only if it was set, so that an update leaves the other fields as they are.
+// A field is sent only if it was set (or read from the server), so that an update leaves the other fields as they
+// are. NetLicensing keeps the value of an omitted field, or takes it from the license template. Properties the
+// server owns (inUse, productModuleName) are never sent back.
 
 namespace netlicensing {
 
@@ -26,6 +28,22 @@ namespace netlicensing {
     if (value()) {
       params.push_back(std::make_pair(name, value.toString()));
     }
+  }
+
+  inline void addIfSet(parameters_type& params, const char* name, const Boolean_t& value) {
+    if (value()) {
+      params.push_back(std::make_pair(name, value.toString()));
+    }
+  }
+
+  inline void addIfSet(parameters_type& params, const char* name, const Decimal_t& value) {
+    if (value()) {
+      params.push_back(std::make_pair(name, value.toString()));
+    }
+  }
+
+  inline bool isReadOnlyProperty(const std::string& name) {
+    return name == IN_USE || name == PRODUCT_MODULE_NAME;
   }
 
   inline void addIfNotEmpty(parameters_type& params, const char* name, const std::string& value) {
@@ -41,9 +59,13 @@ namespace netlicensing {
   inline parameters_type toParametersList<BaseEntity>(BaseEntity value) {
     parameters_type params;
     addIfSet(params, NUMBER, value.getNumber());
-    params.push_back(std::make_pair(ACTIVE, value.getActive().toString()));
+    if (value.isActiveSet()) {
+      params.push_back(std::make_pair(ACTIVE, value.getActive().toString()));
+    }
     for (const auto& prop : value.getProperties()) {
-      params.push_back(std::make_pair(prop.first, prop.second.toString()));
+      if (!isReadOnlyProperty(prop.first)) {
+        params.push_back(std::make_pair(prop.first, prop.second.toString()));
+      }
     }
     return params;
   }
@@ -53,7 +75,7 @@ namespace netlicensing {
     parameters_type params = toParametersList<BaseEntity>(value);
     addIfSet(params, NAME, value.getName());
     addIfSet(params, VERSION, value.getVersion());
-    params.push_back(std::make_pair(LICENSEE_AUTO_CREATE, value.getLicenseeAutoCreate().toString()));
+    addIfSet(params, LICENSEE_AUTO_CREATE, value.getLicenseeAutoCreate());
     addIfSet(params, DESCRIPTION, value.getDescription());
     addIfSet(params, LICENSING_INFO, value.getLicensingInfo());
 
@@ -83,12 +105,16 @@ namespace netlicensing {
     parameters_type params = toParametersList<BaseEntity>(value);
     addIfSet(params, NAME, value.getName());
     addIfSet(params, PRODUCT_MODULE_NUMBER, value.getProductModuleNumber());
-    params.push_back(std::make_pair(LICENSE_TYPE, licenseTypeToString(value.getLicenseType())));
-    params.push_back(std::make_pair(PRICE, value.getPrice().toString()));
+    if (value.isLicenseTypeSet()) {
+      addIfNotEmpty(params, LICENSE_TYPE, licenseTypeToString(value.getLicenseType()));
+    }
+    if (value.isPriceSet()) {
+      params.push_back(std::make_pair(PRICE, value.getPrice().toString()));
+    }
     addIfNotEmpty(params, CURRENCY, currencyToString(value.getCurrency()));
-    params.push_back(std::make_pair(AUTOMATIC, value.getAutomatic().toString()));
-    params.push_back(std::make_pair(HIDDEN, value.getHidden().toString()));
-    params.push_back(std::make_pair(HIDE_LICENSES, value.getHideLicenses().toString()));
+    addIfSet(params, AUTOMATIC, value.getAutomatic());
+    addIfSet(params, HIDDEN, value.getHidden());
+    addIfSet(params, HIDE_LICENSES, value.getHideLicenses());
     return params;
   }
 
@@ -110,7 +136,7 @@ namespace netlicensing {
   inline parameters_type toParametersList<License>(License value) {
     parameters_type params = toParametersList<BaseEntity>(value);
     addIfSet(params, NAME, value.getName());
-    params.push_back(std::make_pair(HIDDEN, value.getHidden().toString()));
+    addIfSet(params, HIDDEN, value.getHidden());  // omitted: taken from the license template
     addIfSet(params, LICENSEE_NUMBER, value.getLicenseeNumber());
     addIfSet(params, LICENSE_TEMPLATE_NUMBER, value.getLicenseTemplateNumber());
     return params;
@@ -121,17 +147,25 @@ namespace netlicensing {
     parameters_type params = toParametersList<BaseEntity>(value);
     addIfSet(params, VENDOR_NUMBER, value.getVendorNumber());
     addIfNotEmpty(params, EXPIRATION_TIME, value.getExpirationTime().toString());
-    params.push_back(std::make_pair(TOKEN_TYPE, tokenTypeToString(value.getTokenType())));
+    addIfNotEmpty(params, TOKEN_TYPE, tokenTypeToString(value.getTokenType()));
     return params;
   }
 
   template<>
   inline parameters_type toParametersList<Transaction>(Transaction value) {
     parameters_type params = toParametersList<BaseEntity>(value);
-    params.push_back(std::make_pair(STATUS, transactionStatusToString(value.getStatus())));
-    params.push_back(std::make_pair(SOURCE, transactionSourceToString(value.getSource())));
-    params.push_back(std::make_pair(GRAND_TOTAL, value.getGrandTotal().toString()));
-    params.push_back(std::make_pair(DISCOUNT, value.getDiscount().toString()));
+    if (value.isStatusSet()) {
+      addIfNotEmpty(params, STATUS, transactionStatusToString(value.getStatus()));
+    }
+    if (value.isSourceSet()) {
+      addIfNotEmpty(params, SOURCE, transactionSourceToString(value.getSource()));
+    }
+    if (value.isGrandTotalSet()) {
+      params.push_back(std::make_pair(GRAND_TOTAL, value.getGrandTotal().toString()));
+    }
+    if (value.isDiscountSet()) {
+      params.push_back(std::make_pair(DISCOUNT, value.getDiscount().toString()));
+    }
     addIfNotEmpty(params, CURRENCY, currencyToString(value.getCurrency()));
     addIfNotEmpty(params, DATE_CREATED, value.getDateCreated().toString());
     addIfNotEmpty(params, DATE_CLOSED, value.getDateClosed().toString());
@@ -157,7 +191,9 @@ namespace netlicensing {
     parameters_type params = toParametersList<BaseEntity>(value);
     addIfSet(params, NAME, value.getName());
     addIfSet(params, DESCRIPTION, value.getDescription());
-    params.push_back(std::make_pair(PRICE, value.getPrice().toString()));
+    if (value.isPriceSet()) {
+      params.push_back(std::make_pair(PRICE, value.getPrice().toString()));
+    }
     addIfNotEmpty(params, CURRENCY, currencyToString(value.getCurrency()));
     addIfNotEmpty(params, LICENSE_TEMPLATE_NUMBERS, join(value.getLicenseTemplateNumbers(), ","));
     return params;

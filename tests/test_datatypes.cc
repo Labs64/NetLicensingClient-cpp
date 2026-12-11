@@ -105,8 +105,8 @@ TEST(Converters, ProductSendsOnlyTheFieldsThatWereSet) {
   product.addProperty("custom", "value");
   parameters_type params = toParametersList(product);
   EXPECT_EQ("Name", param(params, NAME));
-  EXPECT_EQ("true", param(params, ACTIVE));
-  EXPECT_EQ("false", param(params, LICENSEE_AUTO_CREATE));
+  EXPECT_EQ("<missing>", param(params, ACTIVE));
+  EXPECT_EQ("<missing>", param(params, LICENSEE_AUTO_CREATE));
   EXPECT_EQ("value", param(params, "custom"));
   EXPECT_EQ("<missing>", param(params, NUMBER));
   EXPECT_EQ("<missing>", param(params, VERSION));
@@ -153,7 +153,9 @@ TEST(Converters, LicenseTemplateAndBundle) {
   EXPECT_EQ("TIMEVOLUME", param(params, LICENSE_TYPE));
   EXPECT_EQ("9.99", param(params, PRICE));
   EXPECT_EQ("USD", param(params, CURRENCY));
-  EXPECT_EQ("false", param(params, AUTOMATIC));
+  EXPECT_EQ("<missing>", param(params, AUTOMATIC));
+  EXPECT_EQ("<missing>", param(params, HIDDEN));
+  EXPECT_EQ("<missing>", param(params, HIDE_LICENSES));
 
   Bundle bundle;
   bundle.setName("B");
@@ -223,6 +225,84 @@ TEST(ValidationParameters, Flags) {
   EXPECT_TRUE(vp.isForOfflineUse());
   vp.setLicenseeName("Name");
   EXPECT_EQ("Name", vp.getLicenseeName().toString());
+}
+
+// ------------------------------------------------ an update sends only what the caller set
+
+TEST(Converters, RenamingSendsNothingElse) {
+  Product product;
+  product.setName("New");
+  EXPECT_EQ(1u, toParametersList(product).size());
+
+  LicenseTemplate licenseTemplate;
+  licenseTemplate.setName("New");
+  EXPECT_EQ(1u, toParametersList(licenseTemplate).size());
+
+  Bundle bundle;
+  bundle.setName("New");
+  EXPECT_EQ(1u, toParametersList(bundle).size());
+
+  Transaction transaction;
+  transaction.setActive(false);
+  parameters_type params = toParametersList(transaction);
+  EXPECT_EQ(1u, params.size());
+  EXPECT_EQ("false", param(params, ACTIVE));
+
+  License license;
+  license.setName("New");
+  EXPECT_EQ("<missing>", param(toParametersList(license), HIDDEN));  // taken from the license template
+}
+
+TEST(Converters, ValuesThatWereSetAreSentEvenWhenFalseOrZero) {
+  Product product;
+  product.setLicenseeAutoCreate(false);
+  product.setActive(false);
+  parameters_type params = toParametersList(product);
+  EXPECT_EQ("false", param(params, LICENSEE_AUTO_CREATE));
+  EXPECT_EQ("false", param(params, ACTIVE));
+
+  LicenseTemplate licenseTemplate;
+  licenseTemplate.setPrice(FixedPoint("0"));
+  licenseTemplate.setHidden(false);
+  params = toParametersList(licenseTemplate);
+  EXPECT_EQ("0", param(params, PRICE));
+  EXPECT_EQ("false", param(params, HIDDEN));
+}
+
+TEST(Converters, ActiveIsTrueUntilSet) {
+  BaseEntity entity;
+  EXPECT_TRUE(static_cast<bool>(entity.getActive()));
+  EXPECT_FALSE(entity.isActiveSet());
+}
+
+TEST(Converters, PropertiesOfTheServerAreNotSentBack) {
+  Product product;
+  product.addProperty(IN_USE, "true");
+  product.addProperty("custom", "x");
+  LicenseTemplate licenseTemplate;
+  licenseTemplate.addProperty(PRODUCT_MODULE_NAME, "Module");
+  parameters_type params = toParametersList(product);
+  EXPECT_EQ("<missing>", param(params, IN_USE));
+  EXPECT_EQ("x", param(params, "custom"));
+  EXPECT_EQ("<missing>", param(toParametersList(licenseTemplate), PRODUCT_MODULE_NAME));
+}
+
+TEST(Converters, UnknownEnumValuesAreReadAsUnknownAndNeverSent) {
+  EXPECT_TRUE(TransactionStatus::UNKNOWN == stringToTransactionStatus("CANCELLED"));
+  EXPECT_TRUE(TransactionSource::UNKNOWN == stringToTransactionSource("SOMETHING_NEW"));
+  EXPECT_TRUE(TokenType::UNKNOWN == stringToTokenType("REGISTRATION"));
+  EXPECT_TRUE(LicenseTypeEnum::UNKNOWN == stringToLicenseType("NEW_TYPE"));
+
+  Transaction transaction;
+  transaction.setStatus(stringToTransactionStatus("CANCELLED"));
+  transaction.setSource(stringToTransactionSource("SOMETHING_NEW"));
+  parameters_type params = toParametersList(transaction);
+  EXPECT_EQ("<missing>", param(params, "status"));
+  EXPECT_EQ("<missing>", param(params, "source"));
+
+  LicenseTemplate licenseTemplate;
+  licenseTemplate.setLicenseType(stringToLicenseType("NEW_TYPE"));
+  EXPECT_EQ("<missing>", param(toParametersList(licenseTemplate), LICENSE_TYPE));
 }
 
 }  // namespace netlicensing

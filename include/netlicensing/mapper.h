@@ -26,7 +26,7 @@
 namespace netlicensing {
 
   /**
-  * @brief internal service class for proxing traverse callbacks to items and lists hierarchy
+  * @brief Internal class that receives the items and nested lists of a response while it is read.
   */
 
   class ItemWrapper {
@@ -315,6 +315,8 @@ namespace netlicensing {
         item_i.setNumber(value);
       } else if (key == ACTIVE) {
         item_i.setActive(value.c_str());
+      } else {
+        item_i.addProperty(key, value);
       }
     }
   };

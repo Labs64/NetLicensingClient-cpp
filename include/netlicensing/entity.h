@@ -12,7 +12,7 @@ namespace netlicensing {
 class BaseEntity {
 private:
   String_t number_i;
-  Boolean_t active_i = true;
+  Boolean_t active_i;  // unset: NetLicensing keeps or sets the default
   std::map<std::string, String_t> properties_i;
 
 public:
@@ -28,8 +28,14 @@ public:
     active_i = active;
   }
 
+  /** True unless it was set to false. */
   Boolean_t getActive() const {
-    return active_i;
+    return active_i() ? active_i : Boolean_t(true);
+  }
+
+  /** Whether setActive was called or the server returned the value. Only a set value is sent. */
+  bool isActiveSet() const {
+    return active_i();
   }
 
   // Methods for working with custom properties

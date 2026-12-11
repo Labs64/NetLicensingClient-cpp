@@ -46,9 +46,8 @@ namespace netlicensing {
     * Sets the name for the new licensee
     *
     * @param licenseeName
-    *            optional human-readable licensee name in case licensee will be auto-created. This parameter must not
-    *            be the name, but can be used to store any other useful string information with new licensees, up to
-    *            1000 characters.
+    *            optional name given to the licensee if this validation creates it (product with licenseeAutoCreate).
+    *            Up to 1000 characters.
     */
     void setLicenseeName(const String_t& licenseeName) {
         licenseeParameters_i[PROP_LICENSEE_NAME] = licenseeName.toString();
@@ -103,9 +102,8 @@ namespace netlicensing {
     }
 
     /**
-    * Asks for a response prepared for offline validation. Use it with
-    * LicenseeService::retrieveValidationFile and an API key that has a private key, so that the
-    * file is signed.
+    * Asks for the offline form of the response. Use it with LicenseeService::retrieveValidationFile.
+    * This client does not verify the signature of the file.
     */
     void setForOfflineUse(bool forOfflineUse) {
       forOfflineUse_i = forOfflineUse;

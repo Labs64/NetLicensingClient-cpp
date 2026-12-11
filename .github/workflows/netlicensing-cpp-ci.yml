@@ -29,6 +29,11 @@ jobs:
             os: ubuntu-latest
             cxx: g++
             flags: -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all
+          - name: Linux GCC with coverage
+            os: ubuntu-latest
+            cxx: g++
+            flags: --coverage -O0
+            coverage: true
           - name: macOS
             os: macos-latest
           - name: Windows MSVC
@@ -47,6 +52,7 @@ jobs:
       run: |
         sudo apt-get update
         sudo apt-get install -y libcurl4-openssl-dev ninja-build
+        if [ "${{ matrix.coverage }}" = "true" ]; then pipx install gcovr; fi
 
     - name: Install libcurl (Windows)
       if: runner.os == 'Windows'
@@ -77,3 +83,9 @@ jobs:
     - name: Run the demo against the live API
       if: matrix.demo
       run: ./build/netlicensing-client-demo
+
+    - name: Coverage gate (90% of the lines of the library)
+      if: matrix.coverage
+      run: |
+        gcovr --root . --filter 'src/' --filter 'include/netlicensing/' \
+          --exclude-throw-branches --print-summary --fail-under-line 90

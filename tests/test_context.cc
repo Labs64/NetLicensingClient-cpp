@@ -52,6 +52,13 @@ TEST(Context, SettingsAreKept) {
   EXPECT_EQ(5000, ctx.timeout());
 }
 
+TEST(Context, BaseUrlDefaultsToTheProductionApi) {
+  Context ctx;
+  EXPECT_EQ("https://go.netlicensing.io/core/v2/rest", ctx.base_url());
+  ctx.set_base_url("http://localhost:8080/");
+  EXPECT_EQ("http://localhost:8080", ctx.base_url());
+}
+
 TEST(Context, InvalidSettingsAreRejected) {
   Context ctx;
   EXPECT_THROW(ctx.set_base_url(""), MalformedArgumentsException);

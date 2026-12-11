@@ -77,9 +77,9 @@ class LicenseeService {
   static ValidationResult validate(Context& ctx, const std::string& licenseeNumber,
     const ValidationParameters& validationParameters);
   /**
-   * Validates the licensee and returns the XML response unchanged, to be stored and checked later
-   * without a connection. Call setForOfflineUse(true) on the parameters, and use an API key with a
-   * private key to get a signed file.
+   * Validates the licensee and returns the XML response unchanged. Call setForOfflineUse(true) on the
+   * parameters to ask for the offline form of the response. This client does not check signatures:
+   * it cannot verify the file itself.
    */
   static std::string retrieveValidationFile(Context& ctx, const std::string& licenseeNumber,
     const ValidationParameters& validationParameters);

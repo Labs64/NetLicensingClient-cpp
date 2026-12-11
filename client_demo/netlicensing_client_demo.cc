@@ -3,7 +3,6 @@
 // Everything the demo creates is deleted at the end.
 
 #include <cstdlib>
-#include <ctime>
 #include <iostream>
 #include <random>
 #include <sstream>
@@ -15,37 +14,61 @@ static std::string setting(const char* name, const char* fallback) {
   return (value && *value) ? value : fallback;
 }
 
-static void deleteToken(netlicensing::Context& ctx, const std::string& number) {
-  if (number.empty()) return;
+// Everything the demo creates and has not deleted yet. Numbers are recorded before the next call can fail.
+struct Created {
+  std::string productNumber;
+  std::string apiKeyNumber;
+  std::string shopTokenNumber;
+  std::string bundleShopTokenNumber;
+  std::string bundleNumber;
+};
+
+static bool deleteToken(netlicensing::Context& ctx, std::string& number) {
+  if (number.empty()) return true;
   try {
     netlicensing::TokenService::del(ctx, number, false);
+    number.clear();
+    return true;
   } catch (const std::runtime_error& err) {
     std::cerr << "Could not delete token " << number << ": " << err.what() << std::endl;
+    return false;
   }
 }
 
-void cleanUp (netlicensing::Context& ctx, const std::string& productNumber, bool forceCascade) {
-  //clean up
+// Deletes what is left. Returns false if something could not be deleted.
+static bool cleanUp(netlicensing::Context& ctx, Created& created) {
+  ctx.set_security_mode(netlicensing::Context::BASIC_AUTHENTICATION);
+  bool ok = true;
+  ok = deleteToken(ctx, created.bundleShopTokenNumber) && ok;
+  ok = deleteToken(ctx, created.shopTokenNumber) && ok;
+  ok = deleteToken(ctx, created.apiKeyNumber) && ok;
   try {
-    netlicensing::ProductService::del(ctx, productNumber, forceCascade);
-  } catch (const netlicensing::RestException& e) {
-    std::cout << "Got NetLicensing exception during cleanup:" << std::endl;
-    std::cerr << e.what() << std::endl;
-    for (auto det : e.get_details()) {
-      std::cerr << det.to_string() << std::endl;
+    if (!created.bundleNumber.empty()) {
+      netlicensing::BundleService::del(ctx, created.bundleNumber, true);
+      created.bundleNumber.clear();
     }
   } catch (const std::runtime_error& err) {
-    std::cout << "Got exception during cleanup:" << std::endl;
-    std::cerr << err.what() << std::endl;
+    std::cerr << "Could not delete bundle " << created.bundleNumber << ": " << err.what() << std::endl;
+    ok = false;
   }
+  try {
+    if (!created.productNumber.empty()) {
+      netlicensing::ProductService::del(ctx, created.productNumber, true);
+      created.productNumber.clear();
+    }
+  } catch (const std::runtime_error& err) {
+    std::cerr << "Could not delete product " << created.productNumber << ": " << err.what() << std::endl;
+    ok = false;
+  }
+  return ok;
 }
 
 int main(int argc, char* argv[]) {
   using namespace netlicensing;
 
   //generate random number
-  std::mt19937 gen;
-  gen.seed((unsigned int) time(0));
+  std::random_device seed;
+  std::mt19937 gen(seed());
   std::stringstream ss;
   ss << gen();
   std::string randomNumber = ss.str();
@@ -68,9 +91,7 @@ int main(int argc, char* argv[]) {
   ctx.set_username(setting("NETLICENSING_USERNAME", "demo"));
   ctx.set_password(setting("NETLICENSING_PASSWORD", "demo"));
 
-  // tokens are not deleted with the product: remember them for the cleanup
-  std::string apiKeyNumber;
-  std::string bundleShopTokenNumber;
+  Created created;
 
   try {
 
@@ -101,6 +122,7 @@ int main(int argc, char* argv[]) {
     newProduct.setNumber(productNumber);
     newProduct.addProperty("CustomKey", "CustomValue");
     Product product = ProductService::create(ctx, newProduct);
+    created.productNumber = productNumber;
     std::cout << "Added product: " << product.getName().toString() << std::endl;
 
     std::string productString(product.toString());
@@ -360,8 +382,8 @@ int main(int argc, char* argv[]) {
     Token newToken;
     newToken.setTokenType(TokenType::APIKEY);
     Token apiKey = TokenService::create(ctx, newToken);
-    apiKeyNumber = apiKey.getNumber().toString();
-    std::cout << "Created APIKey: " << apiKeyNumber << std::endl;
+    created.apiKeyNumber = apiKey.getNumber().toString();
+    std::cout << "Created APIKey: " << created.apiKeyNumber << std::endl;
 
     newToken.setTokenType(TokenType::SHOP);
     newToken.addProperty(LICENSEE_NUMBER, licenseeNumber);
@@ -369,6 +391,7 @@ int main(int argc, char* argv[]) {
     ctx.set_api_key(apiKey.getNumber().toString());
     Token shopToken = TokenService::create(ctx, newToken);
     ctx.set_security_mode(netlicensing::Context::BASIC_AUTHENTICATION);
+    created.shopTokenNumber = shopToken.getNumber().toString();
     std::string tokenString(shopToken.toString());
     std::cout << "Got the following shop token: " << tokenString << std::endl;
 
@@ -381,6 +404,7 @@ int main(int argc, char* argv[]) {
     }
 
     TokenService::del(ctx, shopToken.getNumber(), true);
+    created.shopTokenNumber.clear();
     std::cout << "Deleted shop token!" << std::endl;
 
     tokens = TokenService::list(ctx, std::string(TOKEN_TYPE)+"="+tokenTypeToString(TokenType::SHOP));
@@ -494,6 +518,7 @@ int main(int argc, char* argv[]) {
     newBundle.addProperty("CustomKey", "CustomValue");
 
     Bundle bundle = BundleService::create(ctx, newBundle);
+    created.bundleNumber = bundleNumber;
     std::cout << "Added bundle: " << bundle.getName().toString() << std::endl;
 
     bundle = BundleService::get(ctx, bundleNumber);
@@ -550,7 +575,7 @@ int main(int argc, char* argv[]) {
     bundleShopToken.addProperty(BUNDLE_NUMBER, bundleNumber);
 
     bundleShopToken = TokenService::create(ctx, bundleShopToken);
-    bundleShopTokenNumber = bundleShopToken.getNumber().toString();
+    created.bundleShopTokenNumber = bundleShopToken.getNumber().toString();
     std::string bundleShopTokenString = bundleShopToken.toString();
     std::cout << "Bundle shop token: " << bundleShopTokenString << std::endl;
 
@@ -558,6 +583,7 @@ int main(int argc, char* argv[]) {
     LicenseTemplateService::del(ctx, bLicenseTemplateNumber, true);
     ProductModuleService::del(ctx, bProductModuleNumber, true);
     BundleService::del(ctx, bundleNumber, true);
+    created.bundleNumber.clear();
     std::cout << "Deleted bundle!" << std::endl;
     
     // endregion
@@ -575,10 +601,10 @@ int main(int argc, char* argv[]) {
 
     std::cout << "All done." << std::endl;
 
-    deleteToken(ctx, bundleShopTokenNumber);
-    deleteToken(ctx, apiKeyNumber);
-    cleanUp(ctx, productNumber, true);
-
+    if (!cleanUp(ctx, created)) {
+      std::cerr << "Clean up failed: the demo account still holds entities of this run." << std::endl;
+      return 3;
+    }
     std::cout << "Clean up!" << std::endl;
   }
   catch (const RestException& e) {
@@ -587,20 +613,13 @@ int main(int argc, char* argv[]) {
       std::cerr << det.to_string() << std::endl;
     }
 
-    ctx.set_security_mode(Context::BASIC_AUTHENTICATION);
-    deleteToken(ctx, bundleShopTokenNumber);
-    deleteToken(ctx, apiKeyNumber);
-    cleanUp(ctx, productNumber, true);
-
+    cleanUp(ctx, created);
     return 2;
   }
   catch (const std::runtime_error& err) {
     std::cerr << err.what() << std::endl;
 
-    ctx.set_security_mode(Context::BASIC_AUTHENTICATION);
-    deleteToken(ctx, bundleShopTokenNumber);
-    deleteToken(ctx, apiKeyNumber);
-    cleanUp(ctx, productNumber, true);
+    cleanUp(ctx, created);
     return 1;
   }
 

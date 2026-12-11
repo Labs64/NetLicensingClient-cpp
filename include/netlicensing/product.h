@@ -89,7 +89,7 @@ namespace netlicensing {
     bool productDiscountsToched = false;
 
   public:
-    Product() : name_i(), version_i(), licenceeAutoCreate_i(false),
+    Product() : name_i(), version_i(), licenceeAutoCreate_i(),
       description_i(), licensingInfo_i(), productDiscounts_i() { }
 
     void setName(const String_t& name) {

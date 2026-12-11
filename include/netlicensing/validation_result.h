@@ -9,7 +9,7 @@
 namespace netlicensing {
 
 /**
- *   validation nested property- can be recursive
+ * A value of a validation: a text, or a group of named values that can contain further groups.
  */
 class Composition {
   std::shared_ptr<std::string> value_i;
@@ -46,7 +46,7 @@ public:
 
 
 /*
-* main validation result
+* The result of a validation: the values returned for each product module, by module number.
 */
 class ValidationResult {
   std::map<std::string, Composition> validations_i;

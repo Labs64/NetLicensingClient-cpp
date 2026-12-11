@@ -81,6 +81,68 @@ TEST(Mapping, TextThatIsNotJsonGivesNothing) {
   EXPECT_TRUE(mapper.getInfos().empty());
 }
 
+TEST(Mapping, ResponsesOfTheWrongShapeAreIgnored) {
+  const char* bodies[] = {
+    R"({"items":[]})",
+    R"({"items":"x"})",
+    R"({"items":{"item":{"type":"Product"}}})",
+    R"({"items":{"item":["x", 1, null]}})",
+    R"({"items":{"item":[{"type":["Product"],"property":{"name":"number"}}]}})",
+    R"({"items":{"item":[{"type":"Product","property":[1,"x",{"name":[1],"value":{"a":1}}],"list":[3]}]}})",
+    R"({"infos":[]})",
+    R"({"infos":{"info":{"id":"x"}}})",
+    R"({"infos":{"info":["x",{"id":[],"type":{},"value":null}]}})",
+  };
+  for (const char* body : bodies) {
+    StandardMapper<Product> mapper;
+    EXPECT_NO_THROW(traverse(mapper, body)) << body;
+  }
+}
+
+TEST(Mapping, WrongShapeOfAnErrorBodyIsARestException) {
+  EXPECT_THROW(check_response(400, R"({"infos":[]})"), RestException);
+}
+
+namespace {
+template<typename T>
+std::string described(const std::string& type, const test::Properties& props) {
+  StandardMapper<T> mapper;
+  traverse(mapper, envelope({item(type, props)}));
+  if (mapper.getItems().empty()) return "<no item of type " + type + ">";
+  return mapper.getItems().front().toString();
+}
+}  // namespace
+
+TEST(Mapping, EntitiesDescribeThemselves) {
+  EXPECT_NE(std::string::npos, described<Product>("Product", {{"number", "P1"}, {"name", "Prod"}}).find("Prod"));
+  EXPECT_NE(std::string::npos, described<ProductModule>("ProductModule", {{"number", "PM1"}, {"name", "Mod"}}).find("Mod"));
+  EXPECT_NE(std::string::npos,
+            described<LicenseTemplate>("LicenseTemplate", {{"number", "LT1"}, {"name", "Tpl"}, {"licenseType", "FEATURE"},
+                                                          {"price", "1.50"}, {"currency", "EUR"}}).find("Tpl"));
+  EXPECT_NE(std::string::npos, described<Licensee>("Licensee", {{"number", "L1"}, {"name", "Cust"}}).find("Cust"));
+  EXPECT_NE(std::string::npos,
+            described<License>("License", {{"number", "LC1"}, {"name", "Lic"}, {"price", "1.00"}, {"currency", "USD"}}).find("Lic"));
+  EXPECT_NE(std::string::npos, described<Token>("Token", {{"number", "T1"}, {"tokenType", "SHOP"}}).find("SHOP"));
+  EXPECT_NE(std::string::npos,
+            described<Transaction>("Transaction", {{"number", "TR1"}, {"status", "CLOSED"}, {"source", "SHOP"},
+                                                  {"grandTotal", "2.00"}, {"discount", "0.50"}}).find("TR1"));
+  EXPECT_NE(std::string::npos,
+            described<Bundle>("Bundle", {{"number", "B1"}, {"name", "Bun"}, {"price", "3.00"}, {"currency", "EUR"}}).find("Bun"));
+  EXPECT_NE(std::string::npos, described<PaymentMethod>("PaymentMethod", {{"number", "PAYPAL"}}).find("PAYPAL"));
+  EXPECT_NE(std::string::npos, described<LicenseType>("LicenseType", {{"name", "FEATURE"}}).find("FEATURE"));
+  EXPECT_NE(std::string::npos, described<LicensingModel>("LicensingModelProperties", {{"name", "Subscription"}}).find("Subscription"));
+}
+
+TEST(Mapping, ValidationResultDescribesItself) {
+  ValidationResult result;
+  ValidationResultMapper mapper(result);
+  traverse(mapper, readFixture("licensee_validation_result_recursive.json"));
+  const std::string text = result.toString();
+  EXPECT_NE(std::string::npos, text.find("M5-DEMO"));
+  EXPECT_NE(std::string::npos, text.find("productModuleNumber=M5-DEMO"));
+  EXPECT_EQ("{<null>}", Composition().toString());
+}
+
 TEST(Mapping, PagingInformation) {
   StandardMapper<Licensee> mapper;
   traverse(mapper, envelope({item("Licensee", {{"number", "L1"}}), item("Licensee", {{"number", "L2"}})},
