@@ -12,9 +12,9 @@ namespace netlicensing {
   class License : public BaseEntity {
   private:
     String_t name_i;
-    FixedPoint price_i = FixedPoint(0);
+    Decimal_t price_i;
     Currency currency_i;
-    Boolean_t hidden_i = false;
+    Boolean_t hidden_i;
     String_t licenseeNumber_i;
     String_t licenseTemplateNumber_i;
 
@@ -34,7 +34,7 @@ namespace netlicensing {
       price_i = price;
     }
 
-    const FixedPoint& getPrice() const {
+    FixedPoint getPrice() const {
       return price_i;
     }
 

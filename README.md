@@ -37,7 +37,6 @@ int main() {
   using namespace netlicensing;
 
   Context ctx;
-  ctx.set_base_url("https://go.netlicensing.io/core/v2/rest");
   ctx.set_security_mode(Context::APIKEY_IDENTIFICATION);
   ctx.set_api_key("YOUR_API_KEY");
 
@@ -59,7 +58,6 @@ Replace `YOUR_API_KEY` with an [API key](https://netlicensing.io/wiki/security) 
 |---|---|
 | [Licensing models](https://netlicensing.io/wiki/licensing-models) | Try & Buy, Subscription, Floating, Node-Locked and more |
 | [Security](https://netlicensing.io/wiki/security) | API keys and roles |
-| [Offline validation](https://netlicensing.io/wiki/offline-license-validation) | keep licensing without a connection |
 | [REST API](https://netlicensing.io/wiki/restful-api) | every operation and field |
 | [Demo program](https://github.com/Labs64/NetLicensingClient-cpp/tree/master/client_demo) | a walk through the services |
 

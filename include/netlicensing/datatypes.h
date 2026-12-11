@@ -166,10 +166,10 @@ namespace netlicensing {
   enum class TokenType {
     DEFAULT,
     APIKEY,
-    REGISTRATION,
-    PASSWORDRESET,
     SHOP,
-    ACTION
+    ACTION,
+    /** A value this client does not know. It is never sent. */
+    UNKNOWN
   };
   inline const char* tokenTypeToString(TokenType v)
   {
@@ -177,10 +177,9 @@ namespace netlicensing {
     {
       case TokenType::DEFAULT:  return "DEFAULT";
       case TokenType::APIKEY:   return "APIKEY";
-      case TokenType::REGISTRATION:   return "REGISTRATION";
-      case TokenType::PASSWORDRESET:   return "PASSWORDRESET";
       case TokenType::SHOP:   return "SHOP";
       case TokenType::ACTION:   return "ACTION";
+      case TokenType::UNKNOWN:  return "";
       default:    return "[Unknown TokenType]";
     }
   }
@@ -188,11 +187,9 @@ namespace netlicensing {
   {
     if (std::string(v) == "DEFAULT") return TokenType::DEFAULT;
     else if (std::string(v) == "APIKEY") return TokenType::APIKEY;
-    else if (std::string(v) == "REGISTRATION") return TokenType::REGISTRATION;
-    else if (std::string(v) == "PASSWORDRESET") return TokenType::PASSWORDRESET;
     else if (std::string(v) == "SHOP") return TokenType::SHOP;
     else if (std::string(v) == "ACTION") return TokenType::ACTION;
-    else return TokenType::DEFAULT;
+    else return TokenType::UNKNOWN;
   }
   enum class TransactionStatus {
     /**
@@ -203,10 +200,8 @@ namespace netlicensing {
      * Transaction is closed.
      */
     CLOSED,
-    /**
-     * Transaction is cancelled.
-     */
-    CANCELLED
+    /** A value this client does not know. It is never sent. */
+    UNKNOWN
   };
   inline const char* transactionStatusToString(TransactionStatus v)
   {
@@ -214,7 +209,7 @@ namespace netlicensing {
     {
       case TransactionStatus::PENDING:     return "PENDING";
       case TransactionStatus::CLOSED:      return "CLOSED";
-      case TransactionStatus::CANCELLED:   return "CANCELLED";
+      case TransactionStatus::UNKNOWN:     return "";
       default:          return "[Unknown TransactionStatus]";
     }
   }
@@ -222,8 +217,7 @@ namespace netlicensing {
   {
     if (std::string(v) == "PENDING") return TransactionStatus::PENDING;
     else if (std::string(v) == "CLOSED") return TransactionStatus::CLOSED;
-    else if (std::string(v) == "CANCELLED") return TransactionStatus::CANCELLED;
-    else return TransactionStatus::CLOSED;
+    else return TransactionStatus::UNKNOWN;
   }
 
   enum class TransactionSource {
@@ -300,7 +294,10 @@ namespace netlicensing {
     /**
      * Transaction for licenses obtained from a bundle.
      */
-    OBTAIN_BUNDLE
+    OBTAIN_BUNDLE,
+
+    /** A value this client does not know. It is never sent. */
+    UNKNOWN
   };
   inline const char* transactionSourceToString(TransactionSource v)
   {
@@ -321,6 +318,7 @@ namespace netlicensing {
       case TransactionSource::AUTO_LICENSEE_VALIDATE:        return "AUTO_LICENSEE_VALIDATE";
       case TransactionSource::RECURRING_PAYMENT:             return "RECURRING_PAYMENT";
       case TransactionSource::OBTAIN_BUNDLE:                 return "OBTAIN_BUNDLE";
+      case TransactionSource::UNKNOWN:                       return "";
       default:                            return "[Unknown TransactionSource]";
     }
   }
@@ -341,7 +339,7 @@ namespace netlicensing {
     else if (std::string(v) == "AUTO_LICENSEE_VALIDATE") return TransactionSource::AUTO_LICENSEE_VALIDATE;
     else if (std::string(v) == "RECURRING_PAYMENT") return TransactionSource::RECURRING_PAYMENT;
     else if (std::string(v) == "OBTAIN_BUNDLE") return TransactionSource::OBTAIN_BUNDLE;
-    else return TransactionSource::SHOP;
+    else return TransactionSource::UNKNOWN;
   }
   enum class LicenseTypeEnum {
     /**
@@ -362,7 +360,10 @@ namespace netlicensing {
     /**
      * licenseType: Quantity.
      */
-    QUANTITY
+    QUANTITY,
+
+    /** A value this client does not know. It is never sent. */
+    UNKNOWN
   };
   inline const char* licenseTypeToString(LicenseTypeEnum v)
   {
@@ -372,6 +373,7 @@ namespace netlicensing {
       case LicenseTypeEnum::TIMEVOLUME: return "TIMEVOLUME";
       case LicenseTypeEnum::FLOATING:   return "FLOATING";
       case LicenseTypeEnum::QUANTITY:   return "QUANTITY";
+      case LicenseTypeEnum::UNKNOWN:    return "";
       default:                      return "[Unknown LicenseType]";
     }
   }
@@ -381,7 +383,7 @@ namespace netlicensing {
     else if (std::string(v) == "TIMEVOLUME")  return LicenseTypeEnum::TIMEVOLUME;
     else if (std::string(v) == "FLOATING")    return LicenseTypeEnum::FLOATING;
     else if (std::string(v) == "QUANTITY")    return LicenseTypeEnum::QUANTITY;
-    else return LicenseTypeEnum::FEATURE;
+    else return LicenseTypeEnum::UNKNOWN;
   }
 
   inline std::string join(const std::list<String_t>& list, const std::string delimiter) {

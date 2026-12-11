@@ -392,6 +392,21 @@ TEST_F(Services, PaymentMethods) {
   EXPECT_EQ(1u, PaymentMethodService::list(ctx, "").size());
 }
 
+TEST_F(Services, PaymentMethodKeepsItsSettingsWhenRead) {
+  server.on("GET", "paymentmethod/PAYPAL",
+            envelope({item("PaymentMethod", {{"number", "PAYPAL"}, {"active", "true"}, {"paypal.subject", "shop@example.com"}})}));
+  PaymentMethod method = PaymentMethodService::get(ctx, "PAYPAL");
+  EXPECT_EQ("shop@example.com", method.getProperties().at("paypal.subject").toString());
+}
+
+TEST_F(Services, RenamingAProductSendsOnlyTheName) {
+  server.on("POST", "product/P1", envelope({item("Product", {{"number", "P1"}, {"name", "New"}})}));
+  Product change;
+  change.setName("New");
+  ProductService::update(ctx, "P1", change);
+  EXPECT_EQ("name=New", server.last().body);
+}
+
 TEST_F(Services, Tokens) {
   const std::string token = item("Token", {{"number", "T1"}, {"tokenType", "APIKEY"}});
   server.on("POST", "token", envelope({token}));

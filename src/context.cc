@@ -126,6 +126,8 @@ class Context::NetworkService {
     curl_easy_setopt(handle_, CURLOPT_ERRORBUFFER, errors);
 
     CURLcode res = curl_easy_perform(handle_);
+    // the buffer is gone when this function returns, but the handle lives on
+    curl_easy_setopt(handle_, CURLOPT_ERRORBUFFER, nullptr);
     curl_slist_free_all(header);
 
     if (res != CURLE_OK) throw ServiceException(curl_easy_strerror(res), res, errors);
@@ -147,7 +149,8 @@ static const std::string api_key_user("apiKey");
 static const std::string no_credentials;
 
 Context::Context()
-  : network_service_(new NetworkService()), mode_(BASIC_AUTHENTICATION), timeout_ms_(100000) {
+  : network_service_(new NetworkService()), base_url_("https://go.netlicensing.io/core/v2/rest"),
+    mode_(BASIC_AUTHENTICATION), timeout_ms_(100000) {
 }
 
 Context::~Context() = default;

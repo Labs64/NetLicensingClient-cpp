@@ -13,7 +13,7 @@ namespace netlicensing {
     private:
         String_t name_i;
         String_t description_i;
-        FixedPoint price_i = FixedPoint(0);
+        Decimal_t price_i;
         Currency currency_i;
         std::list<String_t> licenseTemplateNumbers_i;
 
@@ -41,8 +41,12 @@ namespace netlicensing {
             price_i = price;
         }
 
-        const FixedPoint& getPrice() const {
+        FixedPoint getPrice() const {
             return price_i;
+        }
+
+        bool isPriceSet() const {
+            return price_i();
         }
 
         void setCurrency(const Currency currency) {

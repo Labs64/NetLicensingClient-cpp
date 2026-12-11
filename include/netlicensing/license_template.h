@@ -11,13 +11,13 @@ namespace netlicensing {
   class LicenseTemplate : public BaseEntity {
   private:
     String_t name_i;
-    LicenseTypeEnum licenseType_i;
+    Optional<LicenseTypeEnum> licenseType_i;
     String_t productModuleNumber_i;
-    FixedPoint price_i = FixedPoint(0);
+    Decimal_t price_i;
     Currency currency_i;
-    Boolean_t automatic_i = false;
-    Boolean_t hidden_i = false;
-    Boolean_t hideLicenses_i = false;
+    Boolean_t automatic_i;
+    Boolean_t hidden_i;
+    Boolean_t hideLicenses_i;
 
   public:
     LicenseTemplate() : name_i(), licenseType_i(), productModuleNumber_i(),
@@ -51,8 +51,17 @@ namespace netlicensing {
       price_i = price;
     }
 
-    const FixedPoint& getPrice() const {
+    FixedPoint getPrice() const {
       return price_i;
+    }
+
+    /** Whether the price was set; only a set price is sent. */
+    bool isPriceSet() const {
+      return price_i();
+    }
+
+    bool isLicenseTypeSet() const {
+      return licenseType_i();
     }
 
     void setCurrency(const Currency currency) {

@@ -35,10 +35,10 @@ namespace netlicensing {
 
   class Transaction : public BaseEntity {
   private:
-    TransactionStatus status_i;
-    TransactionSource source_i;
-    FixedPoint grandTotal_i = FixedPoint(0);
-    FixedPoint discount_i = FixedPoint(0);
+    Optional<TransactionStatus> status_i;
+    Optional<TransactionSource> source_i;
+    Decimal_t grandTotal_i;
+    Decimal_t discount_i;
     Currency currency_i;
     Date dateCreated_i;
     Date dateClosed_i;
@@ -68,15 +68,31 @@ namespace netlicensing {
       grandTotal_i = grandTotal;
     }
 
-    const FixedPoint& getGrandTotal() const {
+    FixedPoint getGrandTotal() const {
       return grandTotal_i;
+    }
+
+    bool isStatusSet() const {
+      return status_i();
+    }
+
+    bool isSourceSet() const {
+      return source_i();
+    }
+
+    bool isGrandTotalSet() const {
+      return grandTotal_i();
+    }
+
+    bool isDiscountSet() const {
+      return discount_i();
     }
 
     void setDiscount(const FixedPoint& discount) {
       discount_i = discount;
     }
 
-    const FixedPoint& getDiscount() const {
+    FixedPoint getDiscount() const {
       return discount_i;
     }
 
