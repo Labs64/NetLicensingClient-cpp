@@ -2,12 +2,31 @@
 // Set NETLICENSING_USERNAME, NETLICENSING_PASSWORD and NETLICENSING_BASE_URL to use another account.
 // Everything the demo creates is deleted at the end.
 
+#include <chrono>
+#include <thread>
 #include <cstdlib>
 #include <iostream>
 #include <random>
 #include <sstream>
 
 #include "netlicensing/netlicensing.h"
+
+// The gateway in front of NetLicensing answers an HTML 403 when the shared demo account writes too often.
+// Such a request never reached NetLicensing, so it is safe to repeat. A 403 from NetLicensing itself
+// (a permission error) is not retried. The waits outlast the ten minutes the throttling lasts.
+template <typename Call>
+auto retryThrottled(Call call) -> decltype(call()) {
+  const int waits[] = {30, 60, 120, 240, 240};
+  for (size_t attempt = 0;; ++attempt) {
+    try {
+      return call();
+    } catch (const netlicensing::RestException& e) {
+      if (e.http_code() != 403 || !e.get_details().empty() || attempt >= 5) throw;
+      std::cout << "Throttled by the gateway, retrying in " << waits[attempt] << " s" << std::endl;
+      std::this_thread::sleep_for(std::chrono::seconds(waits[attempt]));
+    }
+  }
+}
 
 static std::string setting(const char* name, const char* fallback) {
   const char* value = std::getenv(name);
@@ -26,7 +45,7 @@ struct Created {
 static bool deleteToken(netlicensing::Context& ctx, std::string& number) {
   if (number.empty()) return true;
   try {
-    netlicensing::TokenService::del(ctx, number, false);
+    retryThrottled([&] { return netlicensing::TokenService::del(ctx, number, false); });
     number.clear();
     return true;
   } catch (const std::runtime_error& err) {
@@ -44,7 +63,7 @@ static bool cleanUp(netlicensing::Context& ctx, Created& created) {
   ok = deleteToken(ctx, created.apiKeyNumber) && ok;
   try {
     if (!created.bundleNumber.empty()) {
-      netlicensing::BundleService::del(ctx, created.bundleNumber, true);
+      retryThrottled([&] { return netlicensing::BundleService::del(ctx, created.bundleNumber, true); });
       created.bundleNumber.clear();
     }
   } catch (const std::runtime_error& err) {
@@ -53,7 +72,7 @@ static bool cleanUp(netlicensing::Context& ctx, Created& created) {
   }
   try {
     if (!created.productNumber.empty()) {
-      netlicensing::ProductService::del(ctx, created.productNumber, true);
+      retryThrottled([&] { return netlicensing::ProductService::del(ctx, created.productNumber, true); });
       created.productNumber.clear();
     }
   } catch (const std::runtime_error& err) {
@@ -97,7 +116,7 @@ int main(int argc, char* argv[]) {
 
     // region ********* Lists
 
-    std::list<LicenseType> licenseTypes = UtilityService::listLicenseTypes(ctx);
+    std::list<LicenseType> licenseTypes = retryThrottled([&] { return UtilityService::listLicenseTypes(ctx); });
     if (licenseTypes.size()) {
       std::cout << "License Types:" << std::endl;
       for (auto const& i : licenseTypes) {
@@ -105,7 +124,7 @@ int main(int argc, char* argv[]) {
       }
     }
 
-    std::list<LicensingModel> licensingModels = UtilityService::listLicensingModels(ctx);
+    std::list<LicensingModel> licensingModels = retryThrottled([&] { return UtilityService::listLicensingModels(ctx); });
     if (licensingModels.size()) {
       std::cout << "LicensingModel:" << std::endl;
       for (auto const& i : licensingModels) {
@@ -121,16 +140,16 @@ int main(int argc, char* argv[]) {
     newProduct.setName("Demo product");
     newProduct.setNumber(productNumber);
     newProduct.addProperty("CustomKey", "CustomValue");
-    Product product = ProductService::create(ctx, newProduct);
+    Product product = retryThrottled([&] { return ProductService::create(ctx, newProduct); });
     created.productNumber = productNumber;
     std::cout << "Added product: " << product.getName().toString() << std::endl;
 
     std::string productString(product.toString());
 
-    product = ProductService::get(ctx, productNumber);
+    product = retryThrottled([&] { return ProductService::get(ctx, productNumber); });
     std::cout << "Got product: " << productString << std::endl;
 
-    Page<Product> products = ProductService::list(ctx, "page=0;items=10");
+    Page<Product> products = retryThrottled([&] { return ProductService::list(ctx, "page=0;items=10"); });
     std::cout << "Products: page " << products.getPageNumber() << " of " << products.getTotalPages()
               << ", " << products.getTotalItems() << " in all" << std::endl;
     if (products.size()) {
@@ -141,16 +160,16 @@ int main(int argc, char* argv[]) {
     }
 
     newProduct.setName("Updated name");
-    newProduct = ProductService::update(ctx, newProduct.getNumber(), newProduct);
+    newProduct = retryThrottled([&] { return ProductService::update(ctx, newProduct.getNumber(), newProduct); });
     productString = newProduct.toString();
     std::cout << "Updated product: " << productString << std::endl;
 
-    product = ProductService::get(ctx, productNumber);
+    product = retryThrottled([&] { return ProductService::get(ctx, productNumber); });
 
-    ProductService::del(ctx, product.getNumber(), false);
+    retryThrottled([&] { return ProductService::del(ctx, product.getNumber(), false); });
     std::cout << "Deleted Product!" << std::endl;
 
-    products = ProductService::list(ctx, "");
+    products = retryThrottled([&] { return ProductService::list(ctx, ""); });
     if (products.size()) {
       std::cout << "Got the following products:" << std::endl;
       for (auto const& i : products) {
@@ -159,11 +178,11 @@ int main(int argc, char* argv[]) {
     }
 
     newProduct.setName("New Product");
-    product = ProductService::create(ctx, newProduct);
+    product = retryThrottled([&] { return ProductService::create(ctx, newProduct); });
     productString = product.toString();
     std::cout << "Added product again: " << productString << std::endl;
 
-    products = ProductService::list(ctx, "");
+    products = retryThrottled([&] { return ProductService::list(ctx, ""); });
     if (products.size()) {
       std::cout << "Got the following products:" << std::endl;
       for (auto const& i : products) {
@@ -182,14 +201,14 @@ int main(int argc, char* argv[]) {
     newProductModule.setProductNumber(productNumber);
     newProductModule.addProperty("CustomKey", "CustomValue");
 
-    ProductModule productModule = ProductModuleService::create(ctx, newProductModule);
+    ProductModule productModule = retryThrottled([&] { return ProductModuleService::create(ctx, newProductModule); });
     std::cout << "Added product module: " << productModule.getName().toString() << std::endl;
 
-    productModule = ProductModuleService::get(ctx, productModuleNumber);
+    productModule = retryThrottled([&] { return ProductModuleService::get(ctx, productModuleNumber); });
     std::string productModuleString(productModule.toString());
     std::cout << "Got product module: " << productModuleString << std::endl;
 
-    std::list<ProductModule> productModules = ProductModuleService::list(ctx, "");
+    std::list<ProductModule> productModules = retryThrottled([&] { return ProductModuleService::list(ctx, ""); });
     if (productModules.size()) {
       std::cout << "Got the following product modules: " << std::endl;
       for (auto const& i : productModules) {
@@ -198,14 +217,14 @@ int main(int argc, char* argv[]) {
     }
 
     newProductModule.setName("Updated name");
-    newProductModule = ProductModuleService::update(ctx, newProductModule.getNumber(), newProductModule);
+    newProductModule = retryThrottled([&] { return ProductModuleService::update(ctx, newProductModule.getNumber(), newProductModule); });
     productModuleString = newProductModule.toString();
     std::cout << "Updated product module: " << productModuleString << std::endl;
 
-    ProductModuleService::del(ctx, newProductModule.getNumber(), false);
+    retryThrottled([&] { return ProductModuleService::del(ctx, newProductModule.getNumber(), false); });
     std::cout << "Deleted Product Module!" << std::endl;
 
-    productModules = ProductModuleService::list(ctx, "");
+    productModules = retryThrottled([&] { return ProductModuleService::list(ctx, ""); });
     if (productModules.size()) {
       std::cout << "Got the following product modules: " << std::endl;
       for (auto const& i : productModules) {
@@ -214,10 +233,10 @@ int main(int argc, char* argv[]) {
     }
 
     newProductModule.setName("Demo product module");
-    productModule = ProductModuleService::create(ctx, newProductModule);
+    productModule = retryThrottled([&] { return ProductModuleService::create(ctx, newProductModule); });
     std::cout << "Added product module again: " << productModule.getName().toString() << std::endl;
 
-    productModules = ProductModuleService::list(ctx, "");
+    productModules = retryThrottled([&] { return ProductModuleService::list(ctx, ""); });
     if (productModules.size()) {
       std::cout << "Got the following product modules: " << std::endl;
       for (auto const& i : productModules) {
@@ -239,14 +258,14 @@ int main(int argc, char* argv[]) {
     newLicenseTemplate.setHidden(false);
     newLicenseTemplate.setProductModuleNumber(productModuleNumber);
     newLicenseTemplate.addProperty("CustomKey", "CustomValue");
-    LicenseTemplate licenseTemplate = LicenseTemplateService::create(ctx, newLicenseTemplate);
+    LicenseTemplate licenseTemplate = retryThrottled([&] { return LicenseTemplateService::create(ctx, newLicenseTemplate); });
     std::cout << "Added license template: " << licenseTemplate.getName().toString() << std::endl;
 
-    licenseTemplate = LicenseTemplateService::get(ctx, licenseTemplateNumber);
+    licenseTemplate = retryThrottled([&] { return LicenseTemplateService::get(ctx, licenseTemplateNumber); });
     std::string licenseTemplateString(licenseTemplate.toString());
     std::cout << "Got license template: " << licenseTemplateString << std::endl;
 
-    std::list<LicenseTemplate> licenseTemplates = LicenseTemplateService::list(ctx, "");
+    std::list<LicenseTemplate> licenseTemplates = retryThrottled([&] { return LicenseTemplateService::list(ctx, ""); });
     if (licenseTemplates.size()) {
       std::cout << "Got the following license templates: " << std::endl;
       for (auto const& i : licenseTemplates) {
@@ -255,14 +274,14 @@ int main(int argc, char* argv[]) {
     }
 
     newLicenseTemplate.setName("Updated name");
-    newLicenseTemplate = LicenseTemplateService::update(ctx, newLicenseTemplate.getNumber(), newLicenseTemplate);
+    newLicenseTemplate = retryThrottled([&] { return LicenseTemplateService::update(ctx, newLicenseTemplate.getNumber(), newLicenseTemplate); });
     licenseTemplateString = newLicenseTemplate.toString();
     std::cout << "Updated license template: " << licenseTemplateString << std::endl;
 
-    LicenseTemplateService::del(ctx, newLicenseTemplate.getNumber(), true);
+    retryThrottled([&] { return LicenseTemplateService::del(ctx, newLicenseTemplate.getNumber(), true); });
     std::cout << "Deleted license template!" << std::endl;
 
-    licenseTemplates = LicenseTemplateService::list(ctx, "");
+    licenseTemplates = retryThrottled([&] { return LicenseTemplateService::list(ctx, ""); });
     if (licenseTemplates.size()) {
       std::cout << "Got the following license templates: " << std::endl;
       for (auto const& i : licenseTemplates) {
@@ -271,10 +290,10 @@ int main(int argc, char* argv[]) {
     }
 
     newLicenseTemplate.setName("Demo Evaluation Period");
-    licenseTemplate = LicenseTemplateService::create(ctx, newLicenseTemplate);
+    licenseTemplate = retryThrottled([&] { return LicenseTemplateService::create(ctx, newLicenseTemplate); });
     std::cout << "Added license template again: " << licenseTemplate.getName().toString() << std::endl;
 
-    licenseTemplates = LicenseTemplateService::list(ctx, "");
+    licenseTemplates = retryThrottled([&] { return LicenseTemplateService::list(ctx, ""); });
     if (licenseTemplates.size()) {
       std::cout << "Got the following license templates: " << std::endl;
       for (auto const& i : licenseTemplates) {
@@ -291,12 +310,12 @@ int main(int argc, char* argv[]) {
     newLicensee.setNumber(licenseeNumber);
     newLicensee.setProductNumber(productNumber);
     newLicensee.addProperty("CustomKey", "CustomValue");
-    Licensee licensee = LicenseeService::create(ctx, newLicensee);
+    Licensee licensee = retryThrottled([&] { return LicenseeService::create(ctx, newLicensee); });
     std::cout << "Added licensee: " << licensee.getName().toString() << std::endl;
 
     std::string licenseeString(licensee.toString());
 
-    std::list<Licensee> licensees = LicenseeService::list(ctx, "");
+    std::list<Licensee> licensees = retryThrottled([&] { return LicenseeService::list(ctx, ""); });
     if (licensees.size()) {
       std::cout << "Got the following licensees:" << std::endl;
       for (auto const& i : licensees) {
@@ -304,10 +323,10 @@ int main(int argc, char* argv[]) {
       }
     }
 
-    LicenseeService::del(ctx, licenseeNumber, true);
+    retryThrottled([&] { return LicenseeService::del(ctx, licenseeNumber, true); });
     std::cout << "Deleted licensee!" << std::endl;
 
-    licensees = LicenseeService::list(ctx, "");
+    licensees = retryThrottled([&] { return LicenseeService::list(ctx, ""); });
     if (licensees.size()) {
       std::cout << "Got the following licensees after delete: " << std::endl;
       for (auto const& i : licensees) {
@@ -315,10 +334,10 @@ int main(int argc, char* argv[]) {
       }
     }
 
-    licensee = LicenseeService::create(ctx, newLicensee);
+    licensee = retryThrottled([&] { return LicenseeService::create(ctx, newLicensee); });
     std::cout << "Added licensee again: " << licensee.getName().toString() << std::endl;
 
-    licensee = LicenseeService::get(ctx, licenseeNumber);
+    licensee = retryThrottled([&] { return LicenseeService::get(ctx, licenseeNumber); });
     licenseeString = licensee.toString();
     std::cout << "Got licensee: " << licenseeString << std::endl;
 
@@ -332,12 +351,12 @@ int main(int argc, char* argv[]) {
     newLicense.setLicenseTemplateNumber(licenseTemplateNumber);
     newLicense.setLicenseeNumber(licenseeNumber);
     newLicense.addProperty("CustomKey", "CustomValue");
-    License license = LicenseService::create(ctx, newLicense);
+    License license = retryThrottled([&] { return LicenseService::create(ctx, newLicense); });
     std::cout << "Added license: " << license.getName().toString() << std::endl;
 
     std::string licenseString(license.toString());
 
-    std::list<License> licenses = LicenseService::list(ctx, "");
+    std::list<License> licenses = retryThrottled([&] { return LicenseService::list(ctx, ""); });
     if (licenses.size()) {
       std::cout << "Got the following licenses:" << std::endl;
       for (auto const& i : licenses) {
@@ -345,10 +364,10 @@ int main(int argc, char* argv[]) {
       }
     }
 
-    LicenseService::del(ctx, licenseNumber, true);
+    retryThrottled([&] { return LicenseService::del(ctx, licenseNumber, true); });
     std::cout << "Deleted license!" << std::endl;
 
-    licenses = LicenseService::list(ctx, "");
+    licenses = retryThrottled([&] { return LicenseService::list(ctx, ""); });
     if (licenses.size()) {
       std::cout << "Got the following licenses: " << std::endl;
       for (auto const& i : licenses) {
@@ -356,10 +375,10 @@ int main(int argc, char* argv[]) {
       }
     }
 
-    license = LicenseService::create(ctx, newLicense);
+    license = retryThrottled([&] { return LicenseService::create(ctx, newLicense); });
     std::cout << "Added license again: " << license.getName().toString() << std::endl;
 
-    license = LicenseService::get(ctx, licenseNumber);
+    license = retryThrottled([&] { return LicenseService::get(ctx, licenseNumber); });
     licenseString = license.toString();
     std::cout << "Got license: " << licenseString << std::endl;
 
@@ -367,7 +386,7 @@ int main(int argc, char* argv[]) {
 
     // region ********* PaymentMethod
 
-    std::list<PaymentMethod> paymentMethods = PaymentMethodService::list(ctx, "");
+    std::list<PaymentMethod> paymentMethods = retryThrottled([&] { return PaymentMethodService::list(ctx, ""); });
     if (paymentMethods.size()) {
       std::cout << "Got the payment methods:" << std::endl;
       for (auto const& i : paymentMethods) {
@@ -381,7 +400,7 @@ int main(int argc, char* argv[]) {
 
     Token newToken;
     newToken.setTokenType(TokenType::APIKEY);
-    Token apiKey = TokenService::create(ctx, newToken);
+    Token apiKey = retryThrottled([&] { return TokenService::create(ctx, newToken); });
     created.apiKeyNumber = apiKey.getNumber().toString();
     std::cout << "Created APIKey: " << created.apiKeyNumber << std::endl;
 
@@ -389,13 +408,13 @@ int main(int argc, char* argv[]) {
     newToken.addProperty(LICENSEE_NUMBER, licenseeNumber);
     ctx.set_security_mode(netlicensing::Context::APIKEY_IDENTIFICATION);
     ctx.set_api_key(apiKey.getNumber().toString());
-    Token shopToken = TokenService::create(ctx, newToken);
+    Token shopToken = retryThrottled([&] { return TokenService::create(ctx, newToken); });
     ctx.set_security_mode(netlicensing::Context::BASIC_AUTHENTICATION);
     created.shopTokenNumber = shopToken.getNumber().toString();
     std::string tokenString(shopToken.toString());
     std::cout << "Got the following shop token: " << tokenString << std::endl;
 
-    std::list<Token> tokens = TokenService::list(ctx, std::string(TOKEN_TYPE)+"="+tokenTypeToString(TokenType::SHOP));
+    std::list<Token> tokens = retryThrottled([&] { return TokenService::list(ctx, std::string(TOKEN_TYPE)+"="+tokenTypeToString(TokenType::SHOP)); });
     if (tokens.size()) {
       std::cout << "Got the following shop tokens: " << std::endl;
       for (auto const& i : tokens) {
@@ -403,11 +422,11 @@ int main(int argc, char* argv[]) {
       }
     }
 
-    TokenService::del(ctx, shopToken.getNumber(), true);
+    retryThrottled([&] { return TokenService::del(ctx, shopToken.getNumber(), true); });
     created.shopTokenNumber.clear();
     std::cout << "Deleted shop token!" << std::endl;
 
-    tokens = TokenService::list(ctx, std::string(TOKEN_TYPE)+"="+tokenTypeToString(TokenType::SHOP));
+    tokens = retryThrottled([&] { return TokenService::list(ctx, std::string(TOKEN_TYPE)+"="+tokenTypeToString(TokenType::SHOP)); });
     if (tokens.size()) {
       std::cout << "Got the following shop tokens after delete: " << std::endl;
       for (auto const& i : tokens) {
@@ -424,11 +443,11 @@ int main(int argc, char* argv[]) {
     vParams.setLicenseeName(licenseeName);
     vParams.setProductNumber(productNumber);
     vParams.setLicenseeProperty("some-licensee-property-key","some-licensee-property-value");
-    ValidationResult vres = LicenseeService::validate(ctx, licenseeNumber, vParams);
+    ValidationResult vres = retryThrottled([&] { return LicenseeService::validate(ctx, licenseeNumber, vParams); });
     std::cout << "Validation result for created licensee:\n" << vres.toString() << std::endl;
 
     vParams.setDryRun(true);
-    vres = LicenseeService::validate(ctx, licenseeNumber, vParams);
+    vres = retryThrottled([&] { return LicenseeService::validate(ctx, licenseeNumber, vParams); });
     std::cout << "Dry run validation result:\n" << vres.toString() << std::endl;
 
     // endregion
@@ -438,19 +457,19 @@ int main(int argc, char* argv[]) {
     transferLicensee.setNumber("TR" + licenseeNumber);
     transferLicensee.setProductNumber(productNumber);
     transferLicensee.addProperty(PROP_MARKED_FOR_TRANSFER, "true");
-    transferLicensee = LicenseeService::create(ctx, transferLicensee);
+    transferLicensee = retryThrottled([&] { return LicenseeService::create(ctx, transferLicensee); });
     std::cout << "Added transfer licensee: " << transferLicensee.getNumber().toString() << std::endl;
 
     License transferLicense;
     transferLicense.setNumber("LTR" + licenseNumber);
     transferLicense.setLicenseTemplateNumber(licenseTemplateNumber);
     transferLicense.setLicenseeNumber(transferLicensee.getNumber());
-    License newTransferLicense = LicenseService::create(ctx, transferLicense);
+    License newTransferLicense = retryThrottled([&] { return LicenseService::create(ctx, transferLicense); });
     std::cout << "Added license for transfer: " << transferLicense.getNumber().toString() << std::endl;
 
-    LicenseeService::transfer(ctx, licensee.getNumber(), transferLicensee.getNumber());
+    retryThrottled([&] { return LicenseeService::transfer(ctx, licensee.getNumber(), transferLicensee.getNumber()); });
 
-    licenses = LicenseService::list(ctx, std::string(LICENSEE_NUMBER)+"="+licensee.getNumber().toString());
+    licenses = retryThrottled([&] { return LicenseService::list(ctx, std::string(LICENSEE_NUMBER)+"="+licensee.getNumber().toString()); });
     if (licenses.size()) {
       std::cout << "Got the following licenses after transfer:" << std::endl;
       for (auto const& i : licenses) {
@@ -462,20 +481,20 @@ int main(int argc, char* argv[]) {
     transferLicenseeWithApiKey.setNumber("Key" + licenseeNumber);
     transferLicenseeWithApiKey.setProductNumber(productNumber);
     transferLicenseeWithApiKey.addProperty(PROP_MARKED_FOR_TRANSFER, "true");
-    transferLicenseeWithApiKey = LicenseeService::create(ctx, transferLicenseeWithApiKey);
+    transferLicenseeWithApiKey = retryThrottled([&] { return LicenseeService::create(ctx, transferLicenseeWithApiKey); });
     std::cout << "Added licensee for transfer: " << transferLicenseeWithApiKey.getNumber().toString() << std::endl;
 
     License transferLicenseWithApiKey;
     transferLicenseWithApiKey.setNumber("Key" + licenseNumber);
     transferLicenseWithApiKey.setLicenseTemplateNumber(licenseTemplateNumber);
     transferLicenseWithApiKey.setLicenseeNumber(transferLicenseeWithApiKey.getNumber());
-    LicenseService::create(ctx, transferLicenseWithApiKey);
+    retryThrottled([&] { return LicenseService::create(ctx, transferLicenseWithApiKey); });
 
     ctx.set_security_mode(netlicensing::Context::APIKEY_IDENTIFICATION);
-    LicenseeService::transfer(ctx, licensee.getNumber(), transferLicenseeWithApiKey.getNumber());
+    retryThrottled([&] { return LicenseeService::transfer(ctx, licensee.getNumber(), transferLicenseeWithApiKey.getNumber()); });
     ctx.set_security_mode(netlicensing::Context::BASIC_AUTHENTICATION);
 
-    licenses = LicenseService::list(ctx, std::string(LICENSEE_NUMBER)+"="+licensee.getNumber().toString());
+    licenses = retryThrottled([&] { return LicenseService::list(ctx, std::string(LICENSEE_NUMBER)+"="+licensee.getNumber().toString()); });
     if (licenses.size()) {
       std::cout << "Got the following licenses after transfer: " << std::endl;
       for (auto const& i : licenses) {
@@ -486,7 +505,7 @@ int main(int argc, char* argv[]) {
     // endregion
 
     // region ********* Transactions
-    std::list<Transaction> transactions = TransactionService::list(ctx, std::string(SOURCE_SHOP_ONLY)+"=true");
+    std::list<Transaction> transactions = retryThrottled([&] { return TransactionService::list(ctx, std::string(SOURCE_SHOP_ONLY)+"=true"); });
     if (transactions.size()) {
       std::cout << "Got the following transactions shop only: " << std::endl;
       for (auto const& i : transactions) {
@@ -494,7 +513,7 @@ int main(int argc, char* argv[]) {
       }
     }
 
-    transactions = TransactionService::list(ctx, "");
+    transactions = retryThrottled([&] { return TransactionService::list(ctx, ""); });
     if (transactions.size()) {
       std::cout << "Got the following transactions after transfer: " << std::endl;
       for (auto const& i : transactions) {
@@ -517,15 +536,15 @@ int main(int argc, char* argv[]) {
     newBundle.setCurrency(Currency::EUR);
     newBundle.addProperty("CustomKey", "CustomValue");
 
-    Bundle bundle = BundleService::create(ctx, newBundle);
+    Bundle bundle = retryThrottled([&] { return BundleService::create(ctx, newBundle); });
     created.bundleNumber = bundleNumber;
     std::cout << "Added bundle: " << bundle.getName().toString() << std::endl;
 
-    bundle = BundleService::get(ctx, bundleNumber);
+    bundle = retryThrottled([&] { return BundleService::get(ctx, bundleNumber); });
     std::string bundleString(bundle.toString());
     std::cout << "Got bundle: " << bundleString << std::endl;
 
-    std::list<Bundle> bundles = BundleService::list(ctx, "");
+    std::list<Bundle> bundles = retryThrottled([&] { return BundleService::list(ctx, ""); });
     if (bundles.size()) {
         std::cout << "Got the following bundles: " << std::endl;
         for (auto const& i : bundles) {
@@ -552,17 +571,17 @@ int main(int argc, char* argv[]) {
     bLicenseTemplate.setHidden(false);
     bLicenseTemplate.setProductModuleNumber(bProductModuleNumber);
 
-    bProductModule = ProductModuleService::create(ctx, bProductModule);
-    bLicenseTemplate = LicenseTemplateService::create(ctx, bLicenseTemplate);
+    bProductModule = retryThrottled([&] { return ProductModuleService::create(ctx, bProductModule); });
+    bLicenseTemplate = retryThrottled([&] { return LicenseTemplateService::create(ctx, bLicenseTemplate); });
 
     bundle.addLicenseTemplateNumber(bLicenseTemplateNumber);
 
     bundle.setName("Updated name");
-    bundle = BundleService::update(ctx, bundleNumber, bundle);
+    bundle = retryThrottled([&] { return BundleService::update(ctx, bundleNumber, bundle); });
     bundleString = bundle.toString();
     std::cout << "Updated bundle: " << bundleString << std::endl;
 
-    std::list<License> obtainedLicenses = BundleService::obtain(ctx, bundleNumber, licenseeNumber, "");
+    std::list<License> obtainedLicenses = retryThrottled([&] { return BundleService::obtain(ctx, bundleNumber, licenseeNumber, ""); });
     std::cout << "Obtained licenses: " << std::endl;
     for (auto const& i : obtainedLicenses) {
         std::cout << i.toString() << std::endl;
@@ -574,15 +593,15 @@ int main(int argc, char* argv[]) {
     bundleShopToken.addProperty(LICENSEE_NUMBER, licenseeNumber);
     bundleShopToken.addProperty(BUNDLE_NUMBER, bundleNumber);
 
-    bundleShopToken = TokenService::create(ctx, bundleShopToken);
+    bundleShopToken = retryThrottled([&] { return TokenService::create(ctx, bundleShopToken); });
     created.bundleShopTokenNumber = bundleShopToken.getNumber().toString();
     std::string bundleShopTokenString = bundleShopToken.toString();
     std::cout << "Bundle shop token: " << bundleShopTokenString << std::endl;
 
     // cleanup
-    LicenseTemplateService::del(ctx, bLicenseTemplateNumber, true);
-    ProductModuleService::del(ctx, bProductModuleNumber, true);
-    BundleService::del(ctx, bundleNumber, true);
+    retryThrottled([&] { return LicenseTemplateService::del(ctx, bLicenseTemplateNumber, true); });
+    retryThrottled([&] { return ProductModuleService::del(ctx, bProductModuleNumber, true); });
+    retryThrottled([&] { return BundleService::del(ctx, bundleNumber, true); });
     created.bundleNumber.clear();
     std::cout << "Deleted bundle!" << std::endl;
     
@@ -590,7 +609,7 @@ int main(int argc, char* argv[]) {
 
     // region ********* Utility
 
-    std::list<std::string> currencies = UtilityService::listCurrencies(ctx);
+    std::list<std::string> currencies = retryThrottled([&] { return UtilityService::listCurrencies(ctx); });
     std::cout << "Currencies:";
     for (const std::string& currency : currencies) {
       std::cout << " " << currency;

@@ -25,7 +25,8 @@ add_executable(netlicensing_tests
   test_context.cc
   test_datatypes.cc
   test_mapping.cc
-  test_services.cc)
+  test_services.cc
+  test_read_only_fields.cc)
 target_compile_features(netlicensing_tests PRIVATE cxx_std_17)
 target_link_libraries(netlicensing_tests PRIVATE netlicensing GTest::gtest_main httplib::httplib)
 target_compile_definitions(netlicensing_tests PRIVATE

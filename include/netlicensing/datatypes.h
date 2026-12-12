@@ -2,6 +2,7 @@
 #define __DATATYPES_H__
 
 #include <stdint.h>
+#include <chrono>
 #include <iterator>
 #include <list>
 #include <sstream>
@@ -38,19 +39,143 @@ namespace netlicensing {
     std::string toString() const;
   };
 
-  //Date
+  /**
+   * A point in time as NetLicensing writes it (ISO 8601), for example "2026-01-31T12:00:00Z".
+   * The text is kept as received; toTimePoint() parses it.
+   */
   class Date {
-    std::string value_i;//TODO(AY): change to real date
+    std::string value_i;
+
+    // days since 1970-01-01 of a date in the Gregorian calendar, and back (H. Hinnant's algorithms)
+    static int64_t daysFromCivil(int64_t year, unsigned month, unsigned day) {
+      year -= month <= 2;
+      const int64_t era = (year >= 0 ? year : year - 399) / 400;
+      const unsigned yoe = static_cast<unsigned>(year - era * 400);
+      const unsigned doy = (153 * (month > 2 ? month - 3 : month + 9) + 2) / 5 + day - 1;
+      const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+      return era * 146097 + static_cast<int64_t>(doe) - 719468;
+    }
+
+    static void civilFromDays(int64_t z, int64_t& year, unsigned& month, unsigned& day) {
+      z += 719468;
+      const int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+      const unsigned doe = static_cast<unsigned>(z - era * 146097);
+      const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+      const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+      const unsigned mp = (5 * doy + 2) / 153;
+      day = doy - (153 * mp + 2) / 5 + 1;
+      month = mp < 10 ? mp + 3 : mp - 9;
+      year = static_cast<int64_t>(yoe) + era * 400 + (month <= 2);
+    }
+
+    // reads exactly count digits at pos
+    int number(size_t& pos, size_t count) const {
+      int result = 0;
+      for (size_t i = 0; i < count; ++i, ++pos) {
+        if (pos >= value_i.size() || value_i[pos] < '0' || value_i[pos] > '9') fail();
+        result = result * 10 + (value_i[pos] - '0');
+      }
+      return result;
+    }
+
+    void expect(size_t& pos, char c) const {
+      if (pos >= value_i.size() || value_i[pos] != c) fail();
+      ++pos;
+    }
+
+    void fail() const {
+      throw MalformedArgumentsException("Not an ISO 8601 date: '" + value_i + "'");
+    }
 
   public:
-    Date(const std::string& value) {
-        value_i = value;
+    Date(const std::string& value) : value_i(value) {}
+    Date() {}
+
+    /** The time in UTC, with millisecond precision. */
+    Date(std::chrono::system_clock::time_point time) {
+      const int64_t total = std::chrono::duration_cast<std::chrono::milliseconds>(time.time_since_epoch()).count();
+      const int64_t perDay = 86400000;
+      int64_t days = total / perDay;
+      int64_t rest = total % perDay;
+      if (rest < 0) {
+        rest += perDay;
+        --days;
+      }
+      int64_t year;
+      unsigned month, day;
+      civilFromDays(days, year, month, day);
+      std::ostringstream out;
+      out.fill('0');
+      auto two = [&out](int64_t v, int width) { out.width(width); out << v; };
+      two(year, 4);
+      out << '-';
+      two(month, 2);
+      out << '-';
+      two(day, 2);
+      out << 'T';
+      two(rest / 3600000, 2);
+      out << ':';
+      two(rest / 60000 % 60, 2);
+      out << ':';
+      two(rest / 1000 % 60, 2);
+      out << '.';
+      two(rest % 1000, 3);
+      out << 'Z';
+      value_i = out.str();
     }
-    Date() {
-      value_i = "";
-    }
-    std::string toString() const {
-      return value_i;
+
+    bool isSet() const { return !value_i.empty(); }
+
+    std::string toString() const { return value_i; }
+
+    /**
+     * Parses "YYYY-MM-DDThh:mm:ss", an optional fraction, and "Z" or "+hh:mm" / "-hh:mm".
+     * Throws MalformedArgumentsException when the date is empty or written otherwise.
+     */
+    std::chrono::system_clock::time_point toTimePoint() const {
+      size_t pos = 0;
+      const int year = number(pos, 4);
+      expect(pos, '-');
+      const int month = number(pos, 2);
+      expect(pos, '-');
+      const int day = number(pos, 2);
+      expect(pos, 'T');
+      const int hour = number(pos, 2);
+      expect(pos, ':');
+      const int minute = number(pos, 2);
+      expect(pos, ':');
+      const int second = number(pos, 2);
+      int millis = 0;
+      if (pos < value_i.size() && value_i[pos] == '.') {
+        ++pos;
+        const size_t start = pos;
+        for (int scale = 100; pos < value_i.size() && value_i[pos] >= '0' && value_i[pos] <= '9'; ++pos, scale /= 10) {
+          millis += (value_i[pos] - '0') * scale;
+        }
+        if (pos == start) fail();
+      }
+      int offset = 0;  // minutes east of UTC
+      if (pos < value_i.size() && value_i[pos] == 'Z') {
+        ++pos;
+      } else {
+        if (pos >= value_i.size() || (value_i[pos] != '+' && value_i[pos] != '-')) fail();
+        const int sign = value_i[pos++] == '-' ? -1 : 1;
+        const int offsetHours = number(pos, 2);
+        expect(pos, ':');
+        offset = sign * (offsetHours * 60 + number(pos, 2));
+      }
+      if (pos != value_i.size() || month < 1 || month > 12 || day < 1 || hour > 23 || minute > 59 || second > 59) fail();
+
+      const int64_t days = daysFromCivil(year, month, day);
+      int64_t checkYear;
+      unsigned checkMonth, checkDay;
+      civilFromDays(days, checkYear, checkMonth, checkDay);
+      if (checkDay != static_cast<unsigned>(day)) fail();  // for example February 30
+
+      const int64_t seconds = days * 86400 + hour * 3600 + minute * 60 + second - offset * 60;
+      return std::chrono::system_clock::time_point(
+          std::chrono::duration_cast<std::chrono::system_clock::duration>(
+              std::chrono::milliseconds(seconds * 1000 + millis)));
     }
   };
 
