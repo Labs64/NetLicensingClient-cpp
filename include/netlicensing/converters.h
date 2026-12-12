@@ -145,7 +145,7 @@ namespace netlicensing {
   template<>
   inline parameters_type toParametersList<Token>(Token value) {
     parameters_type params = toParametersList<BaseEntity>(value);
-    addIfSet(params, VENDOR_NUMBER, value.getVendorNumber());
+    // vendorNumber is read-only: NetLicensing takes it from the credentials
     addIfNotEmpty(params, EXPIRATION_TIME, value.getExpirationTime().toString());
     addIfNotEmpty(params, TOKEN_TYPE, tokenTypeToString(value.getTokenType()));
     return params;

@@ -416,10 +416,12 @@ TEST_F(Services, Tokens) {
 
   Token t;
   t.setTokenType(TokenType::APIKEY);
+  t.setVendorNumber("V1");
   t.addProperty(TOKEN_PROP_API_KEY_ROLE, API_KEY_ROLE_LICENSEE);
   EXPECT_EQ(TokenType::APIKEY, TokenService::create(ctx, t).getTokenType());
   EXPECT_EQ("APIKEY", field(server.last().form(), "tokenType"));
   EXPECT_EQ("ROLE_APIKEY_LICENSEE", field(server.last().form(), "apiKeyRole"));
+  EXPECT_EQ("<missing>", field(server.last().form(), VENDOR_NUMBER));
   TokenService::get(ctx, "T1");
   EXPECT_EQ(1u, TokenService::list(ctx, "tokenType=APIKEY").size());
   TokenService::del(ctx, "T1", false);
