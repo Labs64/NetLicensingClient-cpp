@@ -371,6 +371,9 @@ TEST_F(Services, LicenseCrudWithTransaction) {
   LicenseService::update(ctx, "LC1", l);
   LicenseService::update(ctx, "LC1", l, "TR2");
   EXPECT_EQ("TR2", field(server.last().form(), "transactionNumber"));
+  l.addProperty("productModuleNumber", "M1");
+  LicenseService::update(ctx, "LC1", l);
+  EXPECT_EQ("<missing>", field(server.last().form(), "productModuleNumber"));
   EXPECT_EQ("L1", LicenseService::get(ctx, "LC1").getLicenseeNumber().toString());
   EXPECT_EQ(1u, LicenseService::list(ctx, "licenseeNumber=L1").size());
   LicenseService::del(ctx, "LC1", true);
@@ -416,10 +419,19 @@ TEST_F(Services, Tokens) {
 
   Token t;
   t.setTokenType(TokenType::APIKEY);
+  t.setVendorNumber("V1");
   t.addProperty(TOKEN_PROP_API_KEY_ROLE, API_KEY_ROLE_LICENSEE);
+  t.addProperty(TOKEN_PROP_VENDORNUMBER, "V1");
+  t.addProperty(TOKEN_PROP_SHOP_URL, "https://shop.example.com");
+  t.addProperty(TOKEN_PROP_CUSTOMER_PORTAL_URL, "https://portal.example.com");
+  t.addProperty("oAuth", "x");
   EXPECT_EQ(TokenType::APIKEY, TokenService::create(ctx, t).getTokenType());
   EXPECT_EQ("APIKEY", field(server.last().form(), "tokenType"));
   EXPECT_EQ("ROLE_APIKEY_LICENSEE", field(server.last().form(), "apiKeyRole"));
+  EXPECT_EQ("<missing>", field(server.last().form(), VENDOR_NUMBER));
+  EXPECT_EQ("<missing>", field(server.last().form(), TOKEN_PROP_SHOP_URL));
+  EXPECT_EQ("<missing>", field(server.last().form(), TOKEN_PROP_CUSTOMER_PORTAL_URL));
+  EXPECT_EQ("<missing>", field(server.last().form(), "oAuth"));
   TokenService::get(ctx, "T1");
   EXPECT_EQ(1u, TokenService::list(ctx, "tokenType=APIKEY").size());
   TokenService::del(ctx, "T1", false);
@@ -437,8 +449,12 @@ TEST_F(Services, Transactions) {
   Transaction t;
   t.setSource(TransactionSource::SHOP);
   t.setStatus(TransactionStatus::PENDING);
+  t.setDateCreated(Date(std::string("2026-01-01T00:00:00Z")));
+  t.setDateClosed(Date(std::string("2026-01-02T00:00:00Z")));
   EXPECT_EQ(TransactionStatus::PENDING, TransactionService::create(ctx, t).getStatus());
   TransactionService::update(ctx, "TR1", t);
+  EXPECT_EQ("<missing>", field(server.last().form(), DATE_CREATED));
+  EXPECT_EQ("<missing>", field(server.last().form(), DATE_CLOSED));
   TransactionService::get(ctx, "TR1");
   EXPECT_EQ(1u, TransactionService::list(ctx, "shopOnly=true").size());
   TransactionService::sendOrderConfirmation(ctx, "TR1");
