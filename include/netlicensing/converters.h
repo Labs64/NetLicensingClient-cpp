@@ -207,6 +207,9 @@ namespace netlicensing {
     }
     addIfNotEmpty(params, CURRENCY, currencyToString(value.getCurrency()));
     addIfNotEmpty(params, LICENSE_TEMPLATE_NUMBERS, join(value.getLicenseTemplateNumbers(), ","));
+    // NetLicensing derives these from the license templates
+    removeParam(params, PRODUCT_NUMBER);
+    removeParam(params, STALE_LICENSE_TEMPLATE_NUMBERS);
     return params;
   }
 
