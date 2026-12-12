@@ -179,8 +179,8 @@ namespace netlicensing {
       using std::chrono::duration_cast;
       using std::chrono::milliseconds;
       const int64_t total = seconds * 1000 + millis;
-      if (total > duration_cast<milliseconds>(std::chrono::system_clock::duration::max()).count() ||
-          total < duration_cast<milliseconds>(std::chrono::system_clock::duration::min()).count()) {
+      if (total > duration_cast<milliseconds>((std::chrono::system_clock::duration::max)()).count() ||
+          total < duration_cast<milliseconds>((std::chrono::system_clock::duration::min)()).count()) {
         throw MalformedArgumentsException("Date out of the range of system_clock: '" + value_i + "'");
       }
       return std::chrono::system_clock::time_point(
