@@ -11,9 +11,10 @@
 
 #include "netlicensing/netlicensing.h"
 
-// The gateway in front of NetLicensing answers an HTML 403 when the shared demo account writes too often.
-// Such a request never reached NetLicensing, so it is safe to repeat. A 403 from NetLicensing itself
-// (a permission error) is not retried. The waits outlast the ten minutes the throttling lasts.
+// A 403 without a NetLicensing message is taken to come from the gateway in front of NetLicensing, which
+// throttles frequent writes to the shared demo account. The assumption, not verified, is that the gateway
+// rejects such a request before NetLicensing handles it, so that repeating it duplicates nothing.
+// A permission error carries a message and is not retried. The waits add up to eleven and a half minutes.
 template <typename Call>
 auto retryThrottled(Call call) -> decltype(call()) {
   const int waits[] = {30, 60, 120, 240, 240};

@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <chrono>
 #include <iterator>
+#include <locale>
 #include <list>
 #include <sstream>
 #include <string>
@@ -105,6 +106,7 @@ namespace netlicensing {
       unsigned month, day;
       civilFromDays(days, year, month, day);
       std::ostringstream out;
+      out.imbue(std::locale::classic());  // no thousands separators in the year
       out.fill('0');
       auto two = [&out](int64_t v, int width) { out.width(width); out << v; };
       two(year, 4);
@@ -130,7 +132,8 @@ namespace netlicensing {
 
     /**
      * Parses "YYYY-MM-DDThh:mm:ss", an optional fraction, and "Z" or "+hh:mm" / "-hh:mm".
-     * Throws MalformedArgumentsException when the date is empty or written otherwise.
+     * Throws MalformedArgumentsException when the date is empty, written otherwise, or outside the range of
+     * std::chrono::system_clock (about 1678 to 2262 where it counts nanoseconds).
      */
     std::chrono::system_clock::time_point toTimePoint() const {
       size_t pos = 0;
@@ -173,6 +176,13 @@ namespace netlicensing {
       if (checkDay != static_cast<unsigned>(day)) fail();  // for example February 30
 
       const int64_t seconds = days * 86400 + hour * 3600 + minute * 60 + second - offset * 60;
+      using std::chrono::duration_cast;
+      using std::chrono::milliseconds;
+      const int64_t total = seconds * 1000 + millis;
+      if (total > duration_cast<milliseconds>(std::chrono::system_clock::duration::max()).count() ||
+          total < duration_cast<milliseconds>(std::chrono::system_clock::duration::min()).count()) {
+        throw MalformedArgumentsException("Date out of the range of system_clock: '" + value_i + "'");
+      }
       return std::chrono::system_clock::time_point(
           std::chrono::duration_cast<std::chrono::system_clock::duration>(
               std::chrono::milliseconds(seconds * 1000 + millis)));

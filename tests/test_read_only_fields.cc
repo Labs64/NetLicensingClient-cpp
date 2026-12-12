@@ -73,5 +73,26 @@ TEST(Date, RejectsTextThatIsNotADate) {
   }
 }
 
+TEST(Date, NeverReturnsAWrongTimeForDistantYears) {
+  for (const char* text : {"9999-12-31T23:59:59.000Z", "0001-01-01T00:00:00.000Z"}) {
+    try {
+      EXPECT_EQ(text, Date(Date(std::string(text)).toTimePoint()).toString());
+    } catch (const MalformedArgumentsException&) {
+      // out of the range of system_clock on this platform
+    }
+  }
+}
+
+TEST(Date, IgnoresTheGroupingOfTheGlobalLocale) {
+  struct Grouping : std::numpunct<char> {
+    char do_thousands_sep() const override { return ','; }
+    std::string do_grouping() const override { return "\3"; }
+  };
+  const std::locale previous = std::locale::global(std::locale(std::locale::classic(), new Grouping));
+  const std::string text = Date(std::chrono::system_clock::time_point()).toString();
+  std::locale::global(previous);
+  EXPECT_EQ("1970-01-01T00:00:00.000Z", text);
+}
+
 }  // namespace
 }  // namespace netlicensing
