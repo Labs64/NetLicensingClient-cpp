@@ -437,8 +437,12 @@ TEST_F(Services, Transactions) {
   Transaction t;
   t.setSource(TransactionSource::SHOP);
   t.setStatus(TransactionStatus::PENDING);
+  t.setDateCreated(Date(std::string("2026-01-01T00:00:00Z")));
+  t.setDateClosed(Date(std::string("2026-01-02T00:00:00Z")));
   EXPECT_EQ(TransactionStatus::PENDING, TransactionService::create(ctx, t).getStatus());
   TransactionService::update(ctx, "TR1", t);
+  EXPECT_EQ("<missing>", field(server.last().form(), DATE_CREATED));
+  EXPECT_EQ("<missing>", field(server.last().form(), DATE_CLOSED));
   TransactionService::get(ctx, "TR1");
   EXPECT_EQ(1u, TransactionService::list(ctx, "shopOnly=true").size());
   TransactionService::sendOrderConfirmation(ctx, "TR1");

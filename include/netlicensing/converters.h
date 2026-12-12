@@ -167,8 +167,7 @@ namespace netlicensing {
       params.push_back(std::make_pair(DISCOUNT, value.getDiscount().toString()));
     }
     addIfNotEmpty(params, CURRENCY, currencyToString(value.getCurrency()));
-    addIfNotEmpty(params, DATE_CREATED, value.getDateCreated().toString());
-    addIfNotEmpty(params, DATE_CLOSED, value.getDateClosed().toString());
+    // dateCreated and dateClosed are set by NetLicensing; sending them back is rejected or stored twice
     return params;
   }
 
