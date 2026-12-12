@@ -52,6 +52,13 @@ namespace netlicensing {
     }
   }
 
+  // drops a field that a response left among the entity's properties
+  inline void removeParam(parameters_type& params, const std::string& name) {
+    for (auto it = params.begin(); it != params.end();) {
+      it = it->first == name ? params.erase(it) : std::next(it);
+    }
+  }
+
   template<typename T>
   parameters_type toParametersList(T value);
 
@@ -131,7 +138,7 @@ namespace netlicensing {
     return toParametersList<BaseEntity>(value);
   }
 
-  // price and currency of a license are read-only: NetLicensing copies them from the license template
+  // price, currency and productModuleNumber of a license are read-only: NetLicensing takes them from the license template
   template<>
   inline parameters_type toParametersList<License>(License value) {
     parameters_type params = toParametersList<BaseEntity>(value);
@@ -139,13 +146,18 @@ namespace netlicensing {
     addIfSet(params, HIDDEN, value.getHidden());  // omitted: taken from the license template
     addIfSet(params, LICENSEE_NUMBER, value.getLicenseeNumber());
     addIfSet(params, LICENSE_TEMPLATE_NUMBER, value.getLicenseTemplateNumber());
+    removeParam(params, PRODUCT_MODULE_NUMBER);
     return params;
   }
 
   template<>
   inline parameters_type toParametersList<Token>(Token value) {
     parameters_type params = toParametersList<BaseEntity>(value);
-    // vendorNumber is read-only: NetLicensing takes it from the credentials
+    // NetLicensing sets these; vendorNumber comes from the credentials
+    removeParam(params, TOKEN_PROP_VENDORNUMBER);
+    removeParam(params, TOKEN_PROP_SHOP_URL);
+    removeParam(params, TOKEN_PROP_CUSTOMER_PORTAL_URL);
+    removeParam(params, "oAuth");
     addIfNotEmpty(params, EXPIRATION_TIME, value.getExpirationTime().toString());
     addIfNotEmpty(params, TOKEN_TYPE, tokenTypeToString(value.getTokenType()));
     return params;
@@ -167,7 +179,7 @@ namespace netlicensing {
       params.push_back(std::make_pair(DISCOUNT, value.getDiscount().toString()));
     }
     addIfNotEmpty(params, CURRENCY, currencyToString(value.getCurrency()));
-    // dateCreated and dateClosed are set by NetLicensing; sending them back is rejected or stored twice
+    // NetLicensing sets dateCreated and dateClosed and ignores them in requests
     return params;
   }
 
